@@ -11,6 +11,8 @@ import (
 	"syscall"
 
 	"github.com/jackc/pgx/v5"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
 	"myapp/api/router"
 	"myapp/config"
@@ -41,6 +43,12 @@ func main() {
 	db, err := pgx.Connect(context.Background(), dbString)
 	if err != nil {
 		l.Fatal().Err(err).Msg("DB connection start failure")
+		return
+	}
+
+	// Run database migrations
+	if err := runMigrations(c, l); err != nil {
+		l.Fatal().Err(err).Msg("Database migration failure")
 		return
 	}
 
@@ -101,4 +109,27 @@ func main() {
 
 	<-closed
 	l.Info().Msgf("Server shutdown successfully")
+}
+
+// runMigrations executes database migrations
+func runMigrations(c *config.Conf, l *logger.Logger) error {
+	const (
+		dialect     = "pgx"
+		fmtDBString = "host=%s user=%s password=%s dbname=%s port=%d sslmode=disable"
+	)
+
+	dbString := fmt.Sprintf(fmtDBString, c.DB.Host, c.DB.Username, url.QueryEscape(c.DB.Password), c.DB.DBName, c.DB.Port)
+	db, err := goose.OpenDBWithDriver(dialect, dbString)
+	if err != nil {
+		return fmt.Errorf("failed to open DB for migrations: %w", err)
+	}
+	defer db.Close()
+
+	l.Info().Msg("Running database migrations...")
+	if err := goose.RunContext(context.Background(), "up", db, "migrations"); err != nil {
+		return fmt.Errorf("failed to run migrations: %w", err)
+	}
+
+	l.Info().Msg("Database migrations completed successfully")
+	return nil
 }
