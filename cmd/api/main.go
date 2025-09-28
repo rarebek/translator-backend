@@ -7,12 +7,14 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/jackc/pgx/v5"
 
 	"myapp/api/router"
 	"myapp/config"
+	"myapp/docs"
 	"myapp/internal/cache"
 	"myapp/util/logger"
 	"myapp/util/validator"
@@ -32,6 +34,8 @@ func main() {
 	c := config.New()
 	l := logger.New(c.Server.Debug)
 	v := validator.New()
+
+	docs.SwaggerInfo.Host = fmt.Sprintf("%s:%s", c.Server.Host, strconv.Itoa(c.Server.Port))
 
 	dbString := fmt.Sprintf(fmtDBString, c.DB.Username, url.QueryEscape(c.DB.Password), c.DB.Host, c.DB.Port, c.DB.DBName)
 	db, err := pgx.Connect(context.Background(), dbString)

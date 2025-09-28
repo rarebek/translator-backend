@@ -14,8 +14,8 @@ import (
 	"myapp/api/resource/health"
 	"myapp/api/router/middleware"
 	"myapp/api/router/middleware/requestlog"
-	"myapp/internal/cache"
 	_ "myapp/docs"
+	"myapp/internal/cache"
 )
 
 func New(l *zerolog.Logger, v *validator.Validate, db *pgx.Conn, cacheClient *cache.Client) *chi.Mux {
@@ -23,10 +23,7 @@ func New(l *zerolog.Logger, v *validator.Validate, db *pgx.Conn, cacheClient *ca
 
 	r.Get("/livez", health.Read)
 
-	// Default Swagger UI
-	r.Get("/swagger/*", httpSwagger.Handler(
-		httpSwagger.URL("http://localhost:8080/swagger/doc.json"),
-	))
+	r.Get("/swagger/*", httpSwagger.Handler())
 
 	// Serve swagger.json
 	r.Get("/swagger/doc.json", func(w http.ResponseWriter, r *http.Request) {

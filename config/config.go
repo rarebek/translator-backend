@@ -14,6 +14,7 @@ type Conf struct {
 }
 
 type ConfServer struct {
+	Host         string        `env:"SERVER_HOST,required"`
 	Port         int           `env:"SERVER_PORT,required"`
 	TimeoutRead  time.Duration `env:"SERVER_TIMEOUT_READ,required"`
 	TimeoutWrite time.Duration `env:"SERVER_TIMEOUT_WRITE,required"`
@@ -33,7 +34,7 @@ type ConfDB struct {
 type ConfCache struct {
 	Host     string `env:"CACHE_HOST,required"`
 	Port     int    `env:"CACHE_PORT,required"`
-	Password string `env:"CACHE_PASS, required"`
+	Password string `env:"CACHE_PASS,required"`
 }
 
 func New() *Conf {
