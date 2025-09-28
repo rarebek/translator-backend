@@ -30,6 +30,11 @@ type PendingUser struct {
 
 // NewClient creates a new cache client instance
 func NewClient(cfg *config.ConfCache) (*Client, error) {
+	// Debug: log the password length and first/last chars for troubleshooting
+	fmt.Printf("DEBUG: Cache password length: %d, password: %q\n",
+		len(cfg.Password),
+		string(cfg.Password))
+
 	rdb := redis.NewClient(&redis.Options{
 		Addr:     fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
 		DB:       0,
