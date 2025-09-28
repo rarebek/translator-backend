@@ -20,17 +20,9 @@ import (
 
 const fmtDBString = "postgres://%s:%s@%s:%d/%s?sslmode=disable"
 
-//	@title			MYAPP API
+//	@title			VOICEAPP API
 //	@version		1.0
-//	@description	This is a sample RESTful API with a CRUD
-
-//	@contact.name	Dumindu Madunuwan
-//	@contact.url	https://learning-cloud-native-go.github.io
-
-//	@license.name	MIT License
-//	@license.url	https://github.com/learning-cloud-native-go/myapp/blob/master/LICENSE
-
-//	@host			localhost:8080
+//	@description	VoiceAPP apilari uchun dokumentatsiya
 //	@BasePath		/v1
 
 // @securityDefinitions.apikey	ApiKeyAuth
