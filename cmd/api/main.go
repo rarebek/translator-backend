@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -32,16 +33,16 @@ const fmtDBString = "postgres://%s:%s@%s:%d/%s?sslmode=disable"
 //	@host			localhost:8080
 //	@BasePath		/v1
 
-//	@securityDefinitions.apikey	ApiKeyAuth
-//	@in							header
-//	@name						Authorization
-//	@description				Type "Bearer" followed by a space and JWT token.
+// @securityDefinitions.apikey	ApiKeyAuth
+// @in							header
+// @name						Authorization
+// @description				Type "Bearer" followed by a space and JWT token.
 func main() {
 	c := config.New()
 	l := logger.New(c.Server.Debug)
 	v := validator.New()
 
-	dbString := fmt.Sprintf(fmtDBString, c.DB.Username, c.DB.Password, c.DB.Host, c.DB.Port, c.DB.DBName)
+	dbString := fmt.Sprintf(fmtDBString, c.DB.Username, url.QueryEscape(c.DB.Password), c.DB.Host, c.DB.Port, c.DB.DBName)
 	db, err := pgx.Connect(context.Background(), dbString)
 	if err != nil {
 		l.Fatal().Err(err).Msg("DB connection start failure")

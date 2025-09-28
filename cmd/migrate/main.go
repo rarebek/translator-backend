@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -36,7 +37,7 @@ func main() {
 	command := args[0]
 
 	c := config.NewDB()
-	dbString := fmt.Sprintf(fmtDBString, c.Host, c.Username, c.Password, c.DBName, c.Port)
+	dbString := fmt.Sprintf(fmtDBString, c.Host, c.Username, url.QueryEscape(c.Password), c.DBName, c.Port)
 
 	db, err := goose.OpenDBWithDriver(dialect, dbString)
 	if err != nil {
