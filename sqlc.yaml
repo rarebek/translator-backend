@@ -1,0 +1,44 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "internal/db/sql/query.sql"
+    schema: "internal/db/sql/schema.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/db"
+        sql_package: "pgx/v5"
+        emit_interface: true
+        emit_prepared_queries: true
+        emit_exact_table_names: true
+        emit_empty_slices: true
+        overrides:
+          # BOOKS table
+          - column: "books.id"
+            go_type: "github.com/google/uuid.UUID"
+          
+          - column: "books.image_url"
+            go_type: "github.com/jackc/pgx/v5/pgtype.Text"
+          
+          - column: "books.description"
+            go_type: "github.com/jackc/pgx/v5/pgtype.Text"
+          
+          - column: "books.deleted_at"
+            go_type: "github.com/jackc/pgx/v5/pgtype.Timestamptz"
+
+          # USERS table
+          - column: "users.id"
+            go_type: "github.com/google/uuid.UUID"
+
+          - column: "users.avatar_url"
+            go_type: "github.com/jackc/pgx/v5/pgtype.Text"
+
+          - column: "users.second_name"
+            go_type: "github.com/jackc/pgx/v5/pgtype.Text"
+
+          # USER_OTPS table
+          - column: "user_otps.id"
+            go_type: "github.com/google/uuid.UUID"
+
+          - column: "user_otps.user_id"
+            go_type: "github.com/google/uuid.UUID"

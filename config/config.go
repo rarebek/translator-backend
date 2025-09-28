@@ -10,6 +10,7 @@ import (
 type Conf struct {
 	Server ConfServer
 	DB     ConfDB
+	Cache  ConfCache
 }
 
 type ConfServer struct {
@@ -27,6 +28,11 @@ type ConfDB struct {
 	Password string `env:"DB_PASS,required"`
 	DBName   string `env:"DB_NAME,required"`
 	Debug    bool   `env:"DB_DEBUG,required"`
+}
+
+type ConfCache struct {
+	Host string `env:"CACHE_HOST,required"`
+	Port int    `env:"CACHE_PORT,required"`
 }
 
 func New() *Conf {

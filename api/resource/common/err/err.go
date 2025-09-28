@@ -38,3 +38,9 @@ func ValidationErrors(w http.ResponseWriter, reps []byte) {
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	w.Write(reps)
 }
+
+func Conflict(w http.ResponseWriter, message string) {
+	w.WriteHeader(http.StatusConflict)
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"error":"` + message + `"}`))
+}

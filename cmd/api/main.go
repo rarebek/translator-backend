@@ -8,17 +8,16 @@ import (
 	"os/signal"
 	"syscall"
 
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
+	"github.com/jackc/pgx/v5"
 
 	"myapp/api/router"
 	"myapp/config"
+	"myapp/internal/cache"
 	"myapp/util/logger"
 	"myapp/util/validator"
 )
 
-const fmtDBString = "host=%s user=%s password=%s dbname=%s port=%d sslmode=disable"
+const fmtDBString = "postgres://%s:%s@%s:%d/%s?sslmode=disable"
 
 //	@title			MYAPP API
 //	@version		1.0
@@ -30,27 +29,40 @@ const fmtDBString = "host=%s user=%s password=%s dbname=%s port=%d sslmode=disab
 //	@license.name	MIT License
 //	@license.url	https://github.com/learning-cloud-native-go/myapp/blob/master/LICENSE
 
-// @servers.url	localhost:8080/v1
+//	@host			localhost:8080
+//	@BasePath		/v1
+
+//	@securityDefinitions.apikey	ApiKeyAuth
+//	@in							header
+//	@name						Authorization
+//	@description				Type "Bearer" followed by a space and JWT token.
 func main() {
 	c := config.New()
 	l := logger.New(c.Server.Debug)
 	v := validator.New()
 
-	var logLevel gormlogger.LogLevel
-	if c.DB.Debug {
-		logLevel = gormlogger.Info
-	} else {
-		logLevel = gormlogger.Error
-	}
-
-	dbString := fmt.Sprintf(fmtDBString, c.DB.Host, c.DB.Username, c.DB.Password, c.DB.DBName, c.DB.Port)
-	db, err := gorm.Open(postgres.Open(dbString), &gorm.Config{Logger: gormlogger.Default.LogMode(logLevel)})
+	dbString := fmt.Sprintf(fmtDBString, c.DB.Username, c.DB.Password, c.DB.Host, c.DB.Port, c.DB.DBName)
+	db, err := pgx.Connect(context.Background(), dbString)
 	if err != nil {
 		l.Fatal().Err(err).Msg("DB connection start failure")
 		return
 	}
 
-	r := router.New(l, v, db)
+	// Initialize cache client
+	cacheClient, err := cache.NewClient(&c.Cache)
+	if err != nil {
+		l.Fatal().Err(err).Msg("Cache connection start failure")
+		return
+	}
+
+	// Test cache connectivity
+	if err := cacheClient.Ping(context.Background()); err != nil {
+		l.Fatal().Err(err).Msg("Cache ping failure")
+		return
+	}
+	l.Info().Msg("Cache connection established successfully")
+
+	r := router.New(l, v, db, cacheClient)
 
 	s := &http.Server{
 		Addr:         fmt.Sprintf(":%d", c.Server.Port),
@@ -75,11 +87,12 @@ func main() {
 			l.Error().Err(err).Msg("Server shutdown failure")
 		}
 
-		sqlDB, err := db.DB()
-		if err == nil {
-			if err = sqlDB.Close(); err != nil {
-				l.Error().Err(err).Msg("DB connection closing failure")
-			}
+		if err = db.Close(context.Background()); err != nil {
+			l.Error().Err(err).Msg("DB connection closing failure")
+		}
+
+		if err = cacheClient.Close(); err != nil {
+			l.Error().Err(err).Msg("Cache connection closing failure")
 		}
 
 		close(closed)

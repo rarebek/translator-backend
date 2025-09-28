@@ -1,57 +1,110 @@
 package book
 
 import (
+	"context"
+	"time"
+
 	"github.com/google/uuid"
-	"gorm.io/gorm"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"myapp/internal/db"
 )
 
 type Repository struct {
-	db *gorm.DB
+	queries *db.Queries
 }
 
-func NewRepository(db *gorm.DB) *Repository {
+func NewRepository(dbConn *pgx.Conn) *Repository {
 	return &Repository{
-		db: db,
+		queries: db.New(dbConn),
 	}
 }
 
 func (r *Repository) List() (Books, error) {
-	books := make([]*Book, 0)
-	if err := r.db.Find(&books).Error; err != nil {
+	ctx := context.Background()
+	sqlcBooks, err := r.queries.ListBooks(ctx)
+	if err != nil {
 		return nil, err
+	}
+
+	books := make([]*Book, len(sqlcBooks))
+	for i, sqlcBook := range sqlcBooks {
+		books[i] = FromSqlcBook(sqlcBook)
 	}
 
 	return books, nil
 }
 
 func (r *Repository) Create(book *Book) (*Book, error) {
-	if err := r.db.Create(book).Error; err != nil {
+	ctx := context.Background()
+
+	book.CreatedAt = time.Now()
+	book.UpdatedAt = time.Now()
+
+	params := book.ToSqlcCreateParams()
+	createdBook, err := r.queries.CreateBook(ctx, params)
+	if err != nil {
 		return nil, err
 	}
 
-	return book, nil
+	return FromSqlcBook(createdBook), nil
 }
 
 func (r *Repository) Read(id uuid.UUID) (*Book, error) {
-	book := &Book{}
-	if err := r.db.Where("id = ?", id).First(book).Error; err != nil {
+	ctx := context.Background()
+	sqlcBook, err := r.queries.GetBook(ctx, id)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, pgx.ErrNoRows
+		}
 		return nil, err
 	}
 
-	return book, nil
+	return FromSqlcBook(sqlcBook), nil
 }
 
 func (r *Repository) Update(book *Book) (int64, error) {
-	result := r.db.Model(&Book{}).
-		Select("Title", "Author", "PublishedDate", "ImageURL", "Description", "UpdatedAt").
-		Where("id = ?", book.ID).
-		Updates(book)
+	ctx := context.Background()
 
-	return result.RowsAffected, result.Error
+	book.UpdatedAt = time.Now()
+	params := book.ToSqlcUpdateParams()
+
+	err := r.queries.UpdateBook(ctx, params)
+	if err != nil {
+		return 0, err
+	}
+
+	rowsAffected, err := r.queries.GetUpdateRowsAffected(ctx, book.ID)
+	if err != nil {
+		return 0, err
+	}
+
+	return rowsAffected, nil
 }
 
 func (r *Repository) Delete(id uuid.UUID) (int64, error) {
-	result := r.db.Where("id = ?", id).Delete(&Book{})
+	ctx := context.Background()
 
-	return result.RowsAffected, result.Error
+	rowsAffected, err := r.queries.CheckBookExistsForDelete(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+
+	if rowsAffected == 0 {
+		return 0, nil
+	}
+
+	now := time.Now()
+	params := db.DeleteBookParams{
+		ID:        id,
+		DeletedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	}
+
+	err = r.queries.DeleteBook(ctx, params)
+	if err != nil {
+		return 0, err
+	}
+
+	return rowsAffected, nil
 }

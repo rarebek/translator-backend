@@ -1,0 +1,20 @@
+basePath: /v1
+host: localhost:8080
+info:
+  contact:
+    name: Dumindu Madunuwan
+    url: https://learning-cloud-native-go.github.io
+  description: This is a sample RESTful API with a CRUD
+  license:
+    name: MIT License
+    url: https://github.com/learning-cloud-native-go/myapp/blob/master/LICENSE
+  title: MYAPP API
+  version: "1.0"
+paths: {}
+securityDefinitions:
+  ApiKeyAuth:
+    description: Type "Bearer" followed by a space and JWT token.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

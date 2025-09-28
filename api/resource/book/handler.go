@@ -8,8 +8,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
-	"gorm.io/gorm"
 
 	e "myapp/api/resource/common/err"
 	l "myapp/api/resource/common/log"
@@ -23,7 +23,7 @@ type API struct {
 	repository *Repository
 }
 
-func New(logger *zerolog.Logger, validator *validator.Validate, db *gorm.DB) *API {
+func New(logger *zerolog.Logger, validator *validator.Validate, db *pgx.Conn) *API {
 	return &API{
 		logger:     logger,
 		validator:  validator,
@@ -73,8 +73,10 @@ func (a *API) List(w http.ResponseWriter, r *http.Request) {
 //	@param			body	body	Form	true	"Book form"
 //	@success		201
 //	@failure		400	{object}	err.Error
+//	@failure		401	{object}	err.Error
 //	@failure		422	{object}	err.Errors
 //	@failure		500	{object}	err.Error
+//	@security		ApiKeyAuth
 //	@router			/books [post]
 func (a *API) Create(w http.ResponseWriter, r *http.Request) {
 	reqID := ctxUtil.RequestID(r.Context())
@@ -136,7 +138,7 @@ func (a *API) Read(w http.ResponseWriter, r *http.Request) {
 
 	book, err := a.repository.Read(id)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if err == pgx.ErrNoRows {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}

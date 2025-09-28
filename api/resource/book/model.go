@@ -4,7 +4,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"myapp/internal/db"
 )
 
 type DTO struct {
@@ -25,7 +27,7 @@ type Form struct {
 }
 
 type Book struct {
-	ID            uuid.UUID `gorm:"primarykey"`
+	ID            uuid.UUID
 	Title         string
 	Author        string
 	PublishedDate time.Time
@@ -33,7 +35,7 @@ type Book struct {
 	Description   string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
-	DeletedAt     gorm.DeletedAt
+	DeletedAt     *time.Time
 }
 
 type Books []*Book
@@ -67,5 +69,79 @@ func (f *Form) ToModel() *Book {
 		PublishedDate: pubDate,
 		ImageURL:      f.ImageURL,
 		Description:   f.Description,
+	}
+}
+
+func FromSqlcBook(sqlcBook db.Books) *Book {
+	var deletedAt *time.Time
+	if sqlcBook.DeletedAt.Valid {
+		deletedAt = &sqlcBook.DeletedAt.Time
+	}
+
+	var imageURL string
+	if sqlcBook.ImageUrl.Valid {
+		imageURL = sqlcBook.ImageUrl.String
+	}
+
+	var description string
+	if sqlcBook.Description.Valid {
+		description = sqlcBook.Description.String
+	}
+
+	return &Book{
+		ID:            sqlcBook.ID,
+		Title:         sqlcBook.Title,
+		Author:        sqlcBook.Author,
+		PublishedDate: sqlcBook.PublishedDate.Time,
+		ImageURL:      imageURL,
+		Description:   description,
+		CreatedAt:     sqlcBook.CreatedAt.Time,
+		UpdatedAt:     sqlcBook.UpdatedAt.Time,
+		DeletedAt:     deletedAt,
+	}
+}
+
+func (b *Book) ToSqlcCreateParams() db.CreateBookParams {
+	var imageURL pgtype.Text
+	if b.ImageURL != "" {
+		imageURL = pgtype.Text{String: b.ImageURL, Valid: true}
+	}
+
+	var description pgtype.Text
+	if b.Description != "" {
+		description = pgtype.Text{String: b.Description, Valid: true}
+	}
+
+	return db.CreateBookParams{
+		ID:            b.ID,
+		Title:         b.Title,
+		Author:        b.Author,
+		PublishedDate: pgtype.Date{Time: b.PublishedDate, Valid: true},
+		ImageUrl:      imageURL,
+		Description:   description,
+		CreatedAt:     pgtype.Timestamp{Time: b.CreatedAt, Valid: true},
+		UpdatedAt:     pgtype.Timestamp{Time: b.UpdatedAt, Valid: true},
+	}
+}
+
+func (b *Book) ToSqlcUpdateParams() db.UpdateBookParams {
+	var imageURL pgtype.Text
+	if b.ImageURL != "" {
+		imageURL = pgtype.Text{String: b.ImageURL, Valid: true}
+	}
+
+	var description pgtype.Text
+	if b.Description != "" {
+		description = pgtype.Text{String: b.Description, Valid: true}
+	}
+
+	return db.UpdateBookParams{
+		ID:            b.ID,
+		Title:         b.Title,
+		Author:        b.Author,
+		PublishedDate: pgtype.Date{Time: b.PublishedDate, Valid: true},
+		ImageUrl:      imageURL,
+		Description:   description,
+		UpdatedAt:     pgtype.Timestamp{Time: b.UpdatedAt, Valid: true},
 	}
 }

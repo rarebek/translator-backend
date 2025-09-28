@@ -10,7 +10,10 @@ import (
 )
 
 const (
-	alphaSpaceRegexString string = "^[a-zA-Z ]+$"
+	alphaSpaceRegexString  string = "^[a-zA-Z ]+$"
+	phoneNumberRegexString string = "^\\+[1-9]\\d{1,14}$"
+	uuidRegexString        string = "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+	numericRegexString     string = "^[0-9]+$"
 )
 
 type ErrResponse struct {
@@ -30,6 +33,9 @@ func New() *validator.Validate {
 	})
 
 	validate.RegisterValidation("alpha_space", isAlphaSpace)
+	validate.RegisterValidation("phone_number", isPhoneNumber)
+	validate.RegisterValidation("uuid", isUUID)
+	validate.RegisterValidation("numeric", isNumeric)
 
 	return validate
 }
@@ -44,12 +50,24 @@ func ToErrResponse(err error) *ErrResponse {
 			switch err.Tag() {
 			case "required":
 				resp.Errors[i] = fmt.Sprintf("%s is a required field", err.Field())
+			case "email":
+				resp.Errors[i] = fmt.Sprintf("%s must be a valid email address", err.Field())
+			case "min":
+				resp.Errors[i] = fmt.Sprintf("%s must be a minimum of %s characters long", err.Field(), err.Param())
 			case "max":
-				resp.Errors[i] = fmt.Sprintf("%s must be a maximum of %s in length", err.Field(), err.Param())
+				resp.Errors[i] = fmt.Sprintf("%s must be a maximum of %s characters long", err.Field(), err.Param())
 			case "url":
 				resp.Errors[i] = fmt.Sprintf("%s must be a valid URL", err.Field())
 			case "alpha_space":
 				resp.Errors[i] = fmt.Sprintf("%s can only contain alphabetic and space characters", err.Field())
+			case "phone_number":
+				resp.Errors[i] = fmt.Sprintf("%s must be a valid E.164 phone number (e.g., +998901234567)", err.Field())
+			case "uuid":
+				resp.Errors[i] = fmt.Sprintf("%s must be a valid UUID", err.Field())
+			case "numeric":
+				resp.Errors[i] = fmt.Sprintf("%s must contain only numbers", err.Field())
+			case "len":
+				resp.Errors[i] = fmt.Sprintf("%s must be exactly %s characters long", err.Field(), err.Param())
 			case "datetime":
 				if err.Param() == "2006-01-02" {
 					resp.Errors[i] = fmt.Sprintf("%s must be a valid date", err.Field())
@@ -69,5 +87,20 @@ func ToErrResponse(err error) *ErrResponse {
 
 func isAlphaSpace(fl validator.FieldLevel) bool {
 	reg := regexp.MustCompile(alphaSpaceRegexString)
+	return reg.MatchString(fl.Field().String())
+}
+
+func isPhoneNumber(fl validator.FieldLevel) bool {
+	reg := regexp.MustCompile(phoneNumberRegexString)
+	return reg.MatchString(fl.Field().String())
+}
+
+func isUUID(fl validator.FieldLevel) bool {
+	reg := regexp.MustCompile(uuidRegexString)
+	return reg.MatchString(fl.Field().String())
+}
+
+func isNumeric(fl validator.FieldLevel) bool {
+	reg := regexp.MustCompile(numericRegexString)
 	return reg.MatchString(fl.Field().String())
 }
