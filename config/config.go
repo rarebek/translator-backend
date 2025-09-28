@@ -31,8 +31,9 @@ type ConfDB struct {
 }
 
 type ConfCache struct {
-	Host string `env:"CACHE_HOST,required"`
-	Port int    `env:"CACHE_PORT,required"`
+	Host     string `env:"CACHE_HOST,required"`
+	Port     int    `env:"CACHE_PORT,required"`
+	Password string `env:"CACHE_PASS, required"`
 }
 
 func New() *Conf {

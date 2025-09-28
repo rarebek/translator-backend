@@ -31,8 +31,9 @@ type PendingUser struct {
 // NewClient creates a new cache client instance
 func NewClient(cfg *config.ConfCache) (*Client, error) {
 	rdb := redis.NewClient(&redis.Options{
-		Addr: fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
-		DB:   0, // use default DB
+		Addr:     fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		DB:       0,
+		Password: cfg.Password,
 	})
 
 	// Test connection
