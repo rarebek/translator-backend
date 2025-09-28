@@ -118,7 +118,7 @@ func runMigrations(c *config.Conf, l *logger.Logger) error {
 		fmtDBString = "host=%s user=%s password=%s dbname=%s port=%d sslmode=disable"
 	)
 
-	dbString := fmt.Sprintf(fmtDBString, c.DB.Host, c.DB.Username, url.QueryEscape(c.DB.Password), c.DB.DBName, c.DB.Port)
+	dbString := fmt.Sprintf(fmtDBString, c.DB.Host, c.DB.Username, c.DB.Password, c.DB.DBName, c.DB.Port)
 	db, err := goose.OpenDBWithDriver(dialect, dbString)
 	if err != nil {
 		return fmt.Errorf("failed to open DB for migrations: %w", err)
