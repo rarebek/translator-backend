@@ -599,8 +599,6 @@ var SwaggerInfo = &swag.Spec{
 	Description:      "VoiceAPP apilari uchun dokumentatsiya",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
-	LeftDelim:        "{{",
-	RightDelim:       "}}",
 }
 
 func init() {

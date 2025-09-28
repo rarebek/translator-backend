@@ -20,11 +20,10 @@ import (
 
 const fmtDBString = "postgres://%s:%s@%s:%d/%s?sslmode=disable"
 
-//	@title			VOICEAPP API
-//	@version		1.0
-//	@description	VoiceAPP apilari uchun dokumentatsiya
-//	@BasePath		/v1
-
+// @title			VOICEAPP API
+// @version		1.0
+// @description	VoiceAPP apilari uchun dokumentatsiya
+// @BasePath		/v1
 // @securityDefinitions.apikey	ApiKeyAuth
 // @in							header
 // @name						Authorization
