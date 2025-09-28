@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/rs/zerolog"
 
 	"myapp/api/router"
 	"myapp/config"
@@ -112,7 +113,7 @@ func main() {
 }
 
 // runMigrations executes database migrations
-func runMigrations(c *config.Conf, l *logger.Logger) error {
+func runMigrations(c *config.Conf, l *zerolog.Logger) error {
 	const (
 		dialect     = "pgx"
 		fmtDBString = "host=%s user=%s password=%s dbname=%s port=%d sslmode=disable"
