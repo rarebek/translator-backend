@@ -108,3 +108,9 @@ func (r *Repository) Delete(id uuid.UUID) (int64, error) {
 
 	return rowsAffected, nil
 }
+
+func (r *Repository) DeleteAll() error {
+	ctx := context.Background()
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	return r.queries.DeleteAllBooks(ctx, now)
+}

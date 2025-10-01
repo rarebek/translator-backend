@@ -68,39 +68,6 @@ func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Books, 
 	return i, err
 }
 
-const createOTP = `-- name: CreateOTP :one
-INSERT INTO user_otps (id, user_id, otp_hash, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, otp_hash, expires_at, created_at
-`
-
-type CreateOTPParams struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	OtpHash   string
-	ExpiresAt pgtype.Timestamptz
-	CreatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) CreateOTP(ctx context.Context, arg CreateOTPParams) (UserOtps, error) {
-	row := q.db.QueryRow(ctx, createOTP,
-		arg.ID,
-		arg.UserID,
-		arg.OtpHash,
-		arg.ExpiresAt,
-		arg.CreatedAt,
-	)
-	var i UserOtps
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.OtpHash,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -149,6 +116,17 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (Users, 
 	return i, err
 }
 
+const deleteAllBooks = `-- name: DeleteAllBooks :exec
+UPDATE books
+SET deleted_at = $1, updated_at = $1
+WHERE deleted_at IS NULL
+`
+
+func (q *Queries) DeleteAllBooks(ctx context.Context, deletedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteAllBooks, deletedAt)
+	return err
+}
+
 const deleteBook = `-- name: DeleteBook :exec
 UPDATE books
 SET deleted_at = $2, updated_at = $2
@@ -163,47 +141,6 @@ type DeleteBookParams struct {
 func (q *Queries) DeleteBook(ctx context.Context, arg DeleteBookParams) error {
 	_, err := q.db.Exec(ctx, deleteBook, arg.ID, arg.DeletedAt)
 	return err
-}
-
-const deleteExpiredOTPs = `-- name: DeleteExpiredOTPs :exec
-DELETE FROM user_otps
-WHERE expires_at <= NOW()
-`
-
-func (q *Queries) DeleteExpiredOTPs(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteExpiredOTPs)
-	return err
-}
-
-const deleteOTPByUserID = `-- name: DeleteOTPByUserID :exec
-DELETE FROM user_otps
-WHERE user_id = $1
-`
-
-func (q *Queries) DeleteOTPByUserID(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOTPByUserID, userID)
-	return err
-}
-
-const getActiveOTPByUserID = `-- name: GetActiveOTPByUserID :one
-SELECT id, user_id, otp_hash, expires_at, created_at
-FROM user_otps
-WHERE user_id = $1 AND expires_at > NOW()
-ORDER BY created_at DESC
-LIMIT 1
-`
-
-func (q *Queries) GetActiveOTPByUserID(ctx context.Context, userID uuid.UUID) (UserOtps, error) {
-	row := q.db.QueryRow(ctx, getActiveOTPByUserID, userID)
-	var i UserOtps
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.OtpHash,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
 }
 
 const getBook = `-- name: GetBook :one

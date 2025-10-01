@@ -54,14 +54,6 @@ type User struct {
 	UpdatedAt    time.Time
 }
 
-type UserOTP struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	OTPHash   string
-	ExpiresAt time.Time
-	CreatedAt time.Time
-}
-
 func (u *User) ToDTO() *UserDTO {
 	dto := &UserDTO{
 		ID:          u.ID.String(),
@@ -120,16 +112,6 @@ func FromSqlcUser(sqlcUser db.Users) *User {
 	return user
 }
 
-func FromSqlcUserOTP(sqlcOTP db.UserOtps) *UserOTP {
-	return &UserOTP{
-		ID:        sqlcOTP.ID,
-		UserID:    sqlcOTP.UserID,
-		OTPHash:   sqlcOTP.OtpHash,
-		ExpiresAt: sqlcOTP.ExpiresAt.Time,
-		CreatedAt: sqlcOTP.CreatedAt.Time,
-	}
-}
-
 func (u *User) ToSqlcCreateParams() db.CreateUserParams {
 	var secondName pgtype.Text
 	if u.LastName != nil {
@@ -152,15 +134,5 @@ func (u *User) ToSqlcCreateParams() db.CreateUserParams {
 		IsVerified:   u.IsVerified,
 		CreatedAt:    pgtype.Timestamp{Time: u.CreatedAt, Valid: true},
 		UpdatedAt:    pgtype.Timestamp{Time: u.UpdatedAt, Valid: true},
-	}
-}
-
-func (otp *UserOTP) ToSqlcCreateParams() db.CreateOTPParams {
-	return db.CreateOTPParams{
-		ID:        otp.ID,
-		UserID:    otp.UserID,
-		OtpHash:   otp.OTPHash,
-		ExpiresAt: pgtype.Timestamptz{Time: otp.ExpiresAt, Valid: true},
-		CreatedAt: pgtype.Timestamptz{Time: otp.CreatedAt, Valid: true},
 	}
 }

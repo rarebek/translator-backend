@@ -27,7 +27,8 @@ type API struct {
 func New(logger *zerolog.Logger, validator *validator.Validate, db *pgx.Conn, cacheClient *cache.Client) *API {
 	userRepo := NewUserRepository(db)
 	smsService := sms.NewLoggingService(logger)
-	authService := NewAuthService(userRepo, smsService, cacheClient)
+	otpRepo := NewOTPRepository(cacheClient.RedisClient())
+	authService := NewAuthService(userRepo, smsService, cacheClient, otpRepo)
 
 	return &API{
 		logger:      logger,

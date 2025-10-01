@@ -18,14 +18,13 @@ type Client struct {
 
 // PendingUser represents the structure stored in cache for pending registrations
 type PendingUser struct {
-	UserID       string    `json:"user_id"`
-	Email        string    `json:"email"`
-	PhoneNumber  string    `json:"phone_number"`
-	PasswordHash string    `json:"password_hash"`
-	FirstName    string    `json:"first_name"`
-	LastName     *string   `json:"last_name,omitempty"`
-	OTPHash      string    `json:"otp_hash"`
-	CreatedAt    time.Time `json:"created_at"`
+	UserID       string    `redis:"user_id"`
+	Email        string    `redis:"email"`
+	PhoneNumber  string    `redis:"phone_number"`
+	PasswordHash string    `redis:"password_hash"`
+	FirstName    string    `redis:"first_name"`
+	LastName     string    `redis:"last_name"`
+	CreatedAt    time.Time `redis:"created_at"`
 }
 
 // NewClient creates a new cache client instance
@@ -60,4 +59,9 @@ func (c *Client) Close() error {
 func (c *Client) Ping(ctx context.Context) error {
 	_, err := c.rdb.Ping(ctx).Result()
 	return err
+}
+
+// RedisClient returns the underlying Redis client for advanced operations
+func (c *Client) RedisClient() *redis.Client {
+	return c.rdb
 }

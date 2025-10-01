@@ -44,6 +44,7 @@ func New(l *zerolog.Logger, v *validator.Validate, db *pgx.Conn, cacheClient *ca
 		bookAPI := book.New(l, v, db)
 		r.Method(http.MethodGet, "/books", requestlog.NewHandler(bookAPI.List, l))
 		r.Method(http.MethodPost, "/books", requestlog.NewHandler(bookAPI.Create, l))
+		r.Method(http.MethodDelete, "/books", requestlog.NewHandler(bookAPI.DeleteAll, l))
 		r.Method(http.MethodGet, "/books/{id}", requestlog.NewHandler(bookAPI.Read, l))
 		r.Method(http.MethodPut, "/books/{id}", requestlog.NewHandler(bookAPI.Update, l))
 		r.Method(http.MethodDelete, "/books/{id}", requestlog.NewHandler(bookAPI.Delete, l))

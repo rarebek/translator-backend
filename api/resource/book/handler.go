@@ -251,3 +251,26 @@ func (a *API) Delete(w http.ResponseWriter, r *http.Request) {
 
 	a.logger.Info().Str(l.KeyReqID, reqID).Str("id", id.String()).Msg("book deleted")
 }
+
+// DeleteAll godoc
+//
+//	@summary		Delete all books
+//	@description	Delete all books (soft delete)
+//	@tags			books
+//	@accept			json
+//	@produce		json
+//	@success		200
+//	@failure		500	{object}	err.Error
+//	@router			/books [delete]
+func (a *API) DeleteAll(w http.ResponseWriter, r *http.Request) {
+	reqID := ctxUtil.RequestID(r.Context())
+
+	err := a.repository.DeleteAll()
+	if err != nil {
+		a.logger.Error().Str(l.KeyReqID, reqID).Err(err).Msg("")
+		e.ServerError(w, e.RespDBDataRemoveFailure)
+		return
+	}
+
+	a.logger.Info().Str(l.KeyReqID, reqID).Msg("all books deleted")
+}

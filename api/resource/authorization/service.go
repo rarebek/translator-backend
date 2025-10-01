@@ -37,16 +37,18 @@ type AuthService interface {
 }
 
 type authService struct {
-	repository  UserRepository
-	smsService  sms.Service
-	cacheClient *cache.Client
+	repository    UserRepository
+	smsService    sms.Service
+	cacheClient   *cache.Client
+	otpRepository OTPRepository
 }
 
-func NewAuthService(repository UserRepository, smsService sms.Service, cacheClient *cache.Client) AuthService {
+func NewAuthService(repository UserRepository, smsService sms.Service, cacheClient *cache.Client, otpRepository OTPRepository) AuthService {
 	return &authService{
-		repository:  repository,
-		smsService:  smsService,
-		cacheClient: cacheClient,
+		repository:    repository,
+		smsService:    smsService,
+		cacheClient:   cacheClient,
+		otpRepository: otpRepository,
 	}
 }
 
@@ -105,12 +107,8 @@ func (s *authService) Register(form *RegisterForm) (*User, error) {
 		PhoneNumber:  form.PhoneNumber,
 		PasswordHash: string(hashedPassword),
 		FirstName:    form.FirstName,
-		OTPHash:      otpHash,
+		LastName:     form.LastName,
 		CreatedAt:    time.Now(),
-	}
-
-	if form.LastName != "" {
-		pendingUser.LastName = &form.LastName
 	}
 
 	// 6. Store pending user in cache with atomic pointer creation
@@ -118,15 +116,24 @@ func (s *authService) Register(form *RegisterForm) (*User, error) {
 		return nil, fmt.Errorf("failed to store pending user: %w", err)
 	}
 
-	// 7. Send OTP via SMS
+	// 7. Store OTP separately with 15 minute TTL
+	otpKey := GenerateOTPKey("registration", userID.String())
+	if err := s.otpRepository.Set(ctx, otpKey, otpHash, 15*time.Minute); err != nil {
+		// If OTP storage fails, clean up the pending user
+		_ = s.cacheClient.DeletePendingUserWithPointers(ctx, pendingUser)
+		return nil, fmt.Errorf("failed to store OTP: %w", err)
+	}
+
+	// 8. Send OTP via SMS
 	message := fmt.Sprintf("Your verification code is: %s. Valid for 15 minutes.", otpCode)
 	if err := s.smsService.Send(form.PhoneNumber, message); err != nil {
-		// If SMS fails, we should clean up the cache entry
+		// If SMS fails, clean up both cache entries
 		_ = s.cacheClient.DeletePendingUserWithPointers(ctx, pendingUser)
+		_ = s.otpRepository.Delete(ctx, otpKey)
 		return nil, fmt.Errorf("failed to send OTP: %w", err)
 	}
 
-	// 8. Return a temporary user object for the response
+	// 9. Return a temporary user object for the response
 	user := &User{
 		ID:          userID,
 		Email:       form.Email,
@@ -157,18 +164,30 @@ func (s *authService) VerifyOTP(form *VerifyOTPForm) error {
 		return ErrPendingUserNotFound
 	}
 
-	// 2. Verify OTP
-	if !otp.Verify(form.OTP, pendingUser.OTPHash) {
+	// 2. Get OTP hash from separate storage
+	otpKey := GenerateOTPKey("registration", form.UserID)
+	otpHash, err := s.otpRepository.Get(ctx, otpKey)
+	if err != nil {
+		return err // ErrOTPNotFound is already returned by the repository
+	}
+
+	// 3. Verify OTP
+	if !otp.Verify(form.OTP, otpHash) {
 		return ErrOTPInvalid
 	}
 
-	// 3. Create verified user in PostgreSQL
+	// 4. Create verified user in PostgreSQL
+	var lastName *string
+	if pendingUser.LastName != "" {
+		lastName = &pendingUser.LastName
+	}
+
 	user := &User{
 		ID:           uuid.MustParse(pendingUser.UserID),
 		Email:        pendingUser.Email,
 		PasswordHash: pendingUser.PasswordHash,
 		FirstName:    pendingUser.FirstName,
-		LastName:     pendingUser.LastName,
+		LastName:     lastName,
 		PhoneNumber:  pendingUser.PhoneNumber,
 		IsVerified:   true, // Mark as verified
 		CreatedAt:    time.Now(),
@@ -181,11 +200,13 @@ func (s *authService) VerifyOTP(form *VerifyOTPForm) error {
 		return fmt.Errorf("failed to create verified user: %w", err)
 	}
 
-	// 4. Only after successful DB write, delete from cache
+	// 5. Only after successful DB write, clean up from cache
 	if err := s.cacheClient.DeletePendingUserWithPointers(ctx, pendingUser); err != nil {
 		// Log this error but don't fail the operation since user is already created
-		// This is a cleanup operation and doesn't affect the user's verification status
 		fmt.Printf("Warning: failed to clean up pending user from cache: %v\n", err)
+	}
+	if err := s.otpRepository.Delete(ctx, otpKey); err != nil {
+		fmt.Printf("Warning: failed to clean up OTP from cache: %v\n", err)
 	}
 
 	_ = createdUser // Satisfy linter - user creation was successful
@@ -221,13 +242,16 @@ func (s *authService) ResendOTP(form *ResendOTPForm) error {
 		return fmt.Errorf("failed to hash OTP: %w", err)
 	}
 
-	// 4. Update pending user with new OTP and timestamp
-	pendingUser.OTPHash = otpHash
-	pendingUser.CreatedAt = time.Now() // Update timestamp for rate limiting
-
-	// 5. Update cache with new OTP data
+	// 4. Update pending user timestamp for rate limiting
+	pendingUser.CreatedAt = time.Now()
 	if err := s.cacheClient.SetPendingUserWithPointers(ctx, pendingUser); err != nil {
 		return fmt.Errorf("failed to update pending user: %w", err)
+	}
+
+	// 5. Store new OTP with 15 minute TTL (overwrites the old one)
+	otpKey := GenerateOTPKey("registration", form.UserID)
+	if err := s.otpRepository.Set(ctx, otpKey, otpHash, 15*time.Minute); err != nil {
+		return fmt.Errorf("failed to store new OTP: %w", err)
 	}
 
 	// 6. Send new OTP via SMS

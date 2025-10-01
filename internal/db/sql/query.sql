@@ -34,6 +34,11 @@ SELECT COUNT(*) as affected_rows
 FROM books
 WHERE id = $1 AND deleted_at IS NULL;
 
+-- name: DeleteAllBooks :exec
+UPDATE books
+SET deleted_at = $1, updated_at = $1
+WHERE deleted_at IS NULL;
+
 -- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -58,23 +63,3 @@ WHERE id = $1;
 UPDATE users
 SET is_verified = $2, updated_at = $3
 WHERE id = $1;
-
--- name: CreateOTP :one
-INSERT INTO user_otps (id, user_id, otp_hash, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, otp_hash, expires_at, created_at;
-
--- name: GetActiveOTPByUserID :one
-SELECT id, user_id, otp_hash, expires_at, created_at
-FROM user_otps
-WHERE user_id = $1 AND expires_at > NOW()
-ORDER BY created_at DESC
-LIMIT 1;
-
--- name: DeleteOTPByUserID :exec
-DELETE FROM user_otps
-WHERE user_id = $1;
-
--- name: DeleteExpiredOTPs :exec
-DELETE FROM user_otps
-WHERE expires_at <= NOW();

@@ -7,7 +7,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 
-RUN ./bin/swag init -g cmd/api/main.go -o ./docs
+RUN ./bin/swag init -g cmd/api/main.go -o ./docs --v3.1
 RUN go get github.com/swaggo/swag/v2@latest
 
 RUN go build -ldflags '-w -s' -a -o ./bin/api ./cmd/api \

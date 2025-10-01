@@ -8,17 +8,15 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
 	CheckBookExistsForDelete(ctx context.Context, id uuid.UUID) (int64, error)
 	CreateBook(ctx context.Context, arg CreateBookParams) (Books, error)
-	CreateOTP(ctx context.Context, arg CreateOTPParams) (UserOtps, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (Users, error)
+	DeleteAllBooks(ctx context.Context, deletedAt pgtype.Timestamptz) error
 	DeleteBook(ctx context.Context, arg DeleteBookParams) error
-	DeleteExpiredOTPs(ctx context.Context) error
-	DeleteOTPByUserID(ctx context.Context, userID uuid.UUID) error
-	GetActiveOTPByUserID(ctx context.Context, userID uuid.UUID) (UserOtps, error)
 	GetBook(ctx context.Context, id uuid.UUID) (Books, error)
 	GetUpdateRowsAffected(ctx context.Context, id uuid.UUID) (int64, error)
 	GetUserByEmail(ctx context.Context, email string) (Users, error)
