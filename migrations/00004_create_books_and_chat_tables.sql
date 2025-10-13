@@ -1,0 +1,61 @@
+-- +goose Up
+-- +goose StatementBegin
+-- Books table
+CREATE TABLE IF NOT EXISTS books (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(500) NOT NULL,
+    author VARCHAR(255) NOT NULL,
+    source_language VARCHAR(50) NOT NULL,
+    target_language VARCHAR(50) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'in_progress', -- in_progress, completed, paused
+    total_chunks INTEGER DEFAULT 0,
+    translated_chunks INTEGER DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Index for user's books lookup
+CREATE INDEX IF NOT EXISTS idx_books_user_id ON books(user_id);
+CREATE INDEX IF NOT EXISTS idx_books_status ON books(status);
+
+-- Translation sessions table
+CREATE TABLE IF NOT EXISTS translation_sessions (
+    id UUID PRIMARY KEY,
+    book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    started_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMP NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Index for book's sessions lookup
+CREATE INDEX IF NOT EXISTS idx_sessions_book_id ON translation_sessions(book_id);
+
+-- Chat messages table
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id UUID PRIMARY KEY,
+    session_id UUID NOT NULL REFERENCES translation_sessions(id) ON DELETE CASCADE,
+    role VARCHAR(20) NOT NULL, -- 'user' or 'assistant'
+    content TEXT NOT NULL,
+    chunk_index INTEGER NULL, -- which chunk this message relates to
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Index for session's messages lookup
+CREATE INDEX IF NOT EXISTS idx_messages_session_id ON chat_messages(session_id);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON chat_messages(created_at);
+-- +goose StatementEnd
+
+-- +goose Down
+-- +goose StatementBegin
+DROP INDEX IF EXISTS idx_messages_created_at;
+DROP INDEX IF EXISTS idx_messages_session_id;
+DROP TABLE IF EXISTS chat_messages;
+
+DROP INDEX IF EXISTS idx_sessions_book_id;
+DROP TABLE IF EXISTS translation_sessions;
+
+DROP INDEX IF EXISTS idx_books_status;
+DROP INDEX IF EXISTS idx_books_user_id;
+DROP TABLE IF EXISTS books;
+-- +goose StatementEnd

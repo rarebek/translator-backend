@@ -1,0 +1,8 @@
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Running database migrations..."}
+2025/10/06 23:24:21 goose: no migrations to run. current version: 1
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Database migrations completed successfully"}
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Cache connection established successfully"}
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Casbin enforcer initialized successfully"}
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Casbin policies initialized successfully"}
+{"level":"info","time":"2025-10-06T23:24:21+05:00","message":"Starting server :8082"}
+exit status 0xffffffff

@@ -5,3 +5,7 @@
 .env
 .claude
 CLAUDE.md
+
+# Telescope
+proxy/.htpasswd
+telescope-data/

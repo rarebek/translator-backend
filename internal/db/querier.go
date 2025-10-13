@@ -8,23 +8,44 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
-	CheckBookExistsForDelete(ctx context.Context, id uuid.UUID) (int64, error)
+	ActivateUser(ctx context.Context, arg ActivateUserParams) error
+	CheckUsernameExists(ctx context.Context, username string) (bool, error)
+	CompleteSession(ctx context.Context, arg CompleteSessionParams) error
+	CountSessionMessages(ctx context.Context, sessionID uuid.UUID) (int64, error)
+	CountUserBooks(ctx context.Context, userID uuid.UUID) (int64, error)
+	CountUsers(ctx context.Context) (int64, error)
+	// Book queries
 	CreateBook(ctx context.Context, arg CreateBookParams) (Books, error)
+	// Chat Message queries
+	CreateChatMessage(ctx context.Context, arg CreateChatMessageParams) (ChatMessages, error)
+	// Translation Session queries
+	CreateTranslationSession(ctx context.Context, arg CreateTranslationSessionParams) (TranslationSessions, error)
+	// User queries
 	CreateUser(ctx context.Context, arg CreateUserParams) (Users, error)
-	DeleteAllBooks(ctx context.Context, deletedAt pgtype.Timestamptz) error
-	DeleteBook(ctx context.Context, arg DeleteBookParams) error
-	GetBook(ctx context.Context, id uuid.UUID) (Books, error)
-	GetUpdateRowsAffected(ctx context.Context, id uuid.UUID) (int64, error)
-	GetUserByEmail(ctx context.Context, email string) (Users, error)
+	DeactivateSession(ctx context.Context, id uuid.UUID) error
+	DeactivateUser(ctx context.Context, arg DeactivateUserParams) error
+	DeleteBook(ctx context.Context, id uuid.UUID) error
+	DeleteSessionMessages(ctx context.Context, sessionID uuid.UUID) error
+	GetActiveSession(ctx context.Context, bookID uuid.UUID) (TranslationSessions, error)
+	GetBookByID(ctx context.Context, id uuid.UUID) (Books, error)
+	GetChatMessage(ctx context.Context, id uuid.UUID) (ChatMessages, error)
+	GetSessionByID(ctx context.Context, id uuid.UUID) (TranslationSessions, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (Users, error)
-	GetUserByPhoneNumber(ctx context.Context, phoneNumber string) (Users, error)
-	ListBooks(ctx context.Context) ([]Books, error)
-	UpdateBook(ctx context.Context, arg UpdateBookParams) error
-	UpdateUserVerificationStatus(ctx context.Context, arg UpdateUserVerificationStatusParams) error
+	GetUserByUsername(ctx context.Context, username string) (Users, error)
+	ListBookSessions(ctx context.Context, bookID uuid.UUID) ([]TranslationSessions, error)
+	ListSessionMessages(ctx context.Context, sessionID uuid.UUID) ([]ChatMessages, error)
+	ListSessionMessagesByChunk(ctx context.Context, arg ListSessionMessagesByChunkParams) ([]ChatMessages, error)
+	ListUserBooks(ctx context.Context, arg ListUserBooksParams) ([]Books, error)
+	ListUsers(ctx context.Context, arg ListUsersParams) ([]Users, error)
+	UpdateBook(ctx context.Context, arg UpdateBookParams) (Books, error)
+	UpdateBookProgress(ctx context.Context, arg UpdateBookProgressParams) error
+	UpdateBookStatus(ctx context.Context, arg UpdateBookStatusParams) error
+	UpdateUser(ctx context.Context, arg UpdateUserParams) (Users, error)
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
+	UpdateUserRoles(ctx context.Context, arg UpdateUserRolesParams) error
 }
 
 var _ Querier = (*Queries)(nil)

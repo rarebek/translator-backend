@@ -12,201 +12,382 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const checkBookExistsForDelete = `-- name: CheckBookExistsForDelete :one
-SELECT COUNT(*) as affected_rows
-FROM books
-WHERE id = $1 AND deleted_at IS NULL
+const activateUser = `-- name: ActivateUser :exec
+UPDATE users
+SET is_active = TRUE, updated_at = $2
+WHERE id = $1
 `
 
-func (q *Queries) CheckBookExistsForDelete(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, checkBookExistsForDelete, id)
-	var affected_rows int64
-	err := row.Scan(&affected_rows)
-	return affected_rows, err
+type ActivateUserParams struct {
+	ID        uuid.UUID
+	UpdatedAt pgtype.Timestamp
+}
+
+func (q *Queries) ActivateUser(ctx context.Context, arg ActivateUserParams) error {
+	_, err := q.db.Exec(ctx, activateUser, arg.ID, arg.UpdatedAt)
+	return err
+}
+
+const checkUsernameExists = `-- name: CheckUsernameExists :one
+SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)
+`
+
+func (q *Queries) CheckUsernameExists(ctx context.Context, username string) (bool, error) {
+	row := q.db.QueryRow(ctx, checkUsernameExists, username)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const completeSession = `-- name: CompleteSession :exec
+UPDATE translation_sessions
+SET completed_at = $2, is_active = FALSE
+WHERE id = $1
+`
+
+type CompleteSessionParams struct {
+	ID          uuid.UUID
+	CompletedAt pgtype.Timestamp
+}
+
+func (q *Queries) CompleteSession(ctx context.Context, arg CompleteSessionParams) error {
+	_, err := q.db.Exec(ctx, completeSession, arg.ID, arg.CompletedAt)
+	return err
+}
+
+const countSessionMessages = `-- name: CountSessionMessages :one
+SELECT COUNT(*) FROM chat_messages WHERE session_id = $1
+`
+
+func (q *Queries) CountSessionMessages(ctx context.Context, sessionID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countSessionMessages, sessionID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countUserBooks = `-- name: CountUserBooks :one
+SELECT COUNT(*) FROM books WHERE user_id = $1
+`
+
+func (q *Queries) CountUserBooks(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserBooks, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countUsers = `-- name: CountUsers :one
+SELECT COUNT(*) FROM users WHERE is_active = TRUE
+`
+
+func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsers)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createBook = `-- name: CreateBook :one
-INSERT INTO books (id, title, author, published_date, image_url, description, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at
+
+INSERT INTO books (id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at
 `
 
 type CreateBookParams struct {
-	ID            uuid.UUID
-	Title         string
-	Author        string
-	PublishedDate pgtype.Date
-	ImageUrl      pgtype.Text
-	Description   pgtype.Text
-	CreatedAt     pgtype.Timestamp
-	UpdatedAt     pgtype.Timestamp
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	Title            string
+	Author           string
+	SourceLanguage   string
+	TargetLanguage   string
+	Status           string
+	TotalChunks      pgtype.Int4
+	TranslatedChunks pgtype.Int4
+	CreatedAt        pgtype.Timestamp
+	UpdatedAt        pgtype.Timestamp
 }
 
+// Book queries
 func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Books, error) {
 	row := q.db.QueryRow(ctx, createBook,
 		arg.ID,
+		arg.UserID,
 		arg.Title,
 		arg.Author,
-		arg.PublishedDate,
-		arg.ImageUrl,
-		arg.Description,
+		arg.SourceLanguage,
+		arg.TargetLanguage,
+		arg.Status,
+		arg.TotalChunks,
+		arg.TranslatedChunks,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
 	var i Books
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.Title,
 		&i.Author,
-		&i.PublishedDate,
-		&i.ImageUrl,
-		&i.Description,
+		&i.SourceLanguage,
+		&i.TargetLanguage,
+		&i.Status,
+		&i.TotalChunks,
+		&i.TranslatedChunks,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const createChatMessage = `-- name: CreateChatMessage :one
+
+INSERT INTO chat_messages (id, session_id, role, content, chunk_index, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, session_id, role, content, chunk_index, created_at
+`
+
+type CreateChatMessageParams struct {
+	ID         uuid.UUID
+	SessionID  uuid.UUID
+	Role       string
+	Content    string
+	ChunkIndex pgtype.Int4
+	CreatedAt  pgtype.Timestamp
+}
+
+// Chat Message queries
+func (q *Queries) CreateChatMessage(ctx context.Context, arg CreateChatMessageParams) (ChatMessages, error) {
+	row := q.db.QueryRow(ctx, createChatMessage,
+		arg.ID,
+		arg.SessionID,
+		arg.Role,
+		arg.Content,
+		arg.ChunkIndex,
+		arg.CreatedAt,
+	)
+	var i ChatMessages
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.Role,
+		&i.Content,
+		&i.ChunkIndex,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createTranslationSession = `-- name: CreateTranslationSession :one
+
+INSERT INTO translation_sessions (id, book_id, started_at, is_active)
+VALUES ($1, $2, $3, $4)
+RETURNING id, book_id, started_at, completed_at, is_active
+`
+
+type CreateTranslationSessionParams struct {
+	ID        uuid.UUID
+	BookID    uuid.UUID
+	StartedAt pgtype.Timestamp
+	IsActive  bool
+}
+
+// Translation Session queries
+func (q *Queries) CreateTranslationSession(ctx context.Context, arg CreateTranslationSessionParams) (TranslationSessions, error) {
+	row := q.db.QueryRow(ctx, createTranslationSession,
+		arg.ID,
+		arg.BookID,
+		arg.StartedAt,
+		arg.IsActive,
+	)
+	var i TranslationSessions
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
+
+INSERT INTO users (id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by
 `
 
 type CreateUserParams struct {
 	ID           uuid.UUID
-	Email        string
+	Username     string
 	PasswordHash string
-	FirstName    string
-	SecondName   pgtype.Text
-	AvatarUrl    pgtype.Text
-	PhoneNumber  string
-	IsVerified   bool
+	FullName     string
+	Roles        []string
+	IsActive     bool
 	CreatedAt    pgtype.Timestamp
 	UpdatedAt    pgtype.Timestamp
+	CreatedBy    uuid.NullUUID
 }
 
+// User queries
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (Users, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.ID,
-		arg.Email,
+		arg.Username,
 		arg.PasswordHash,
-		arg.FirstName,
-		arg.SecondName,
-		arg.AvatarUrl,
-		arg.PhoneNumber,
-		arg.IsVerified,
+		arg.FullName,
+		arg.Roles,
+		arg.IsActive,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.CreatedBy,
 	)
 	var i Users
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
+		&i.Username,
 		&i.PasswordHash,
-		&i.FirstName,
-		&i.SecondName,
-		&i.AvatarUrl,
-		&i.PhoneNumber,
-		&i.IsVerified,
+		&i.FullName,
+		&i.Roles,
+		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
-const deleteAllBooks = `-- name: DeleteAllBooks :exec
-UPDATE books
-SET deleted_at = $1, updated_at = $1
-WHERE deleted_at IS NULL
+const deactivateSession = `-- name: DeactivateSession :exec
+UPDATE translation_sessions
+SET is_active = FALSE
+WHERE id = $1
 `
 
-func (q *Queries) DeleteAllBooks(ctx context.Context, deletedAt pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteAllBooks, deletedAt)
+func (q *Queries) DeactivateSession(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deactivateSession, id)
+	return err
+}
+
+const deactivateUser = `-- name: DeactivateUser :exec
+UPDATE users
+SET is_active = FALSE, updated_at = $2
+WHERE id = $1
+`
+
+type DeactivateUserParams struct {
+	ID        uuid.UUID
+	UpdatedAt pgtype.Timestamp
+}
+
+func (q *Queries) DeactivateUser(ctx context.Context, arg DeactivateUserParams) error {
+	_, err := q.db.Exec(ctx, deactivateUser, arg.ID, arg.UpdatedAt)
 	return err
 }
 
 const deleteBook = `-- name: DeleteBook :exec
-UPDATE books
-SET deleted_at = $2, updated_at = $2
-WHERE id = $1 AND deleted_at IS NULL
+DELETE FROM books WHERE id = $1
 `
 
-type DeleteBookParams struct {
-	ID        uuid.UUID
-	DeletedAt pgtype.Timestamptz
-}
-
-func (q *Queries) DeleteBook(ctx context.Context, arg DeleteBookParams) error {
-	_, err := q.db.Exec(ctx, deleteBook, arg.ID, arg.DeletedAt)
+func (q *Queries) DeleteBook(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteBook, id)
 	return err
 }
 
-const getBook = `-- name: GetBook :one
-SELECT id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at
-FROM books
-WHERE id = $1 AND deleted_at IS NULL
+const deleteSessionMessages = `-- name: DeleteSessionMessages :exec
+DELETE FROM chat_messages WHERE session_id = $1
 `
 
-func (q *Queries) GetBook(ctx context.Context, id uuid.UUID) (Books, error) {
-	row := q.db.QueryRow(ctx, getBook, id)
-	var i Books
+func (q *Queries) DeleteSessionMessages(ctx context.Context, sessionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionMessages, sessionID)
+	return err
+}
+
+const getActiveSession = `-- name: GetActiveSession :one
+SELECT id, book_id, started_at, completed_at, is_active FROM translation_sessions
+WHERE book_id = $1 AND is_active = TRUE
+ORDER BY started_at DESC
+LIMIT 1
+`
+
+func (q *Queries) GetActiveSession(ctx context.Context, bookID uuid.UUID) (TranslationSessions, error) {
+	row := q.db.QueryRow(ctx, getActiveSession, bookID)
+	var i TranslationSessions
 	err := row.Scan(
 		&i.ID,
-		&i.Title,
-		&i.Author,
-		&i.PublishedDate,
-		&i.ImageUrl,
-		&i.Description,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
+		&i.BookID,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
 
-const getUpdateRowsAffected = `-- name: GetUpdateRowsAffected :one
-SELECT COUNT(*) as affected_rows
-FROM books
-WHERE id = $1 AND deleted_at IS NULL
+const getBookByID = `-- name: GetBookByID :one
+SELECT id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at FROM books
+WHERE id = $1
 `
 
-func (q *Queries) GetUpdateRowsAffected(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, getUpdateRowsAffected, id)
-	var affected_rows int64
-	err := row.Scan(&affected_rows)
-	return affected_rows, err
-}
-
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
-WHERE email = $1
-`
-
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (Users, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, email)
-	var i Users
+func (q *Queries) GetBookByID(ctx context.Context, id uuid.UUID) (Books, error) {
+	row := q.db.QueryRow(ctx, getBookByID, id)
+	var i Books
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
-		&i.PasswordHash,
-		&i.FirstName,
-		&i.SecondName,
-		&i.AvatarUrl,
-		&i.PhoneNumber,
-		&i.IsVerified,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.SourceLanguage,
+		&i.TargetLanguage,
+		&i.Status,
+		&i.TotalChunks,
+		&i.TranslatedChunks,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getChatMessage = `-- name: GetChatMessage :one
+SELECT id, session_id, role, content, chunk_index, created_at FROM chat_messages
+WHERE id = $1
+`
+
+func (q *Queries) GetChatMessage(ctx context.Context, id uuid.UUID) (ChatMessages, error) {
+	row := q.db.QueryRow(ctx, getChatMessage, id)
+	var i ChatMessages
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.Role,
+		&i.Content,
+		&i.ChunkIndex,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getSessionByID = `-- name: GetSessionByID :one
+SELECT id, book_id, started_at, completed_at, is_active FROM translation_sessions
+WHERE id = $1
+`
+
+func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (TranslationSessions, error) {
+	row := q.db.QueryRow(ctx, getSessionByID, id)
+	var i TranslationSessions
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
-WHERE id = $1
+SELECT id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by FROM users
+WHERE id = $1 AND is_active = TRUE
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (Users, error) {
@@ -214,69 +395,61 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (Users, error) 
 	var i Users
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
+		&i.Username,
 		&i.PasswordHash,
-		&i.FirstName,
-		&i.SecondName,
-		&i.AvatarUrl,
-		&i.PhoneNumber,
-		&i.IsVerified,
+		&i.FullName,
+		&i.Roles,
+		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
-const getUserByPhoneNumber = `-- name: GetUserByPhoneNumber :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
-WHERE phone_number = $1
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by FROM users
+WHERE username = $1 AND is_active = TRUE
 `
 
-func (q *Queries) GetUserByPhoneNumber(ctx context.Context, phoneNumber string) (Users, error) {
-	row := q.db.QueryRow(ctx, getUserByPhoneNumber, phoneNumber)
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (Users, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
 	var i Users
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
+		&i.Username,
 		&i.PasswordHash,
-		&i.FirstName,
-		&i.SecondName,
-		&i.AvatarUrl,
-		&i.PhoneNumber,
-		&i.IsVerified,
+		&i.FullName,
+		&i.Roles,
+		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
-const listBooks = `-- name: ListBooks :many
-SELECT id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at
-FROM books
-WHERE deleted_at IS NULL
-ORDER BY created_at DESC
+const listBookSessions = `-- name: ListBookSessions :many
+SELECT id, book_id, started_at, completed_at, is_active FROM translation_sessions
+WHERE book_id = $1
+ORDER BY started_at DESC
 `
 
-func (q *Queries) ListBooks(ctx context.Context) ([]Books, error) {
-	rows, err := q.db.Query(ctx, listBooks)
+func (q *Queries) ListBookSessions(ctx context.Context, bookID uuid.UUID) ([]TranslationSessions, error) {
+	rows, err := q.db.Query(ctx, listBookSessions, bookID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Books{}
+	items := []TranslationSessions{}
 	for rows.Next() {
-		var i Books
+		var i TranslationSessions
 		if err := rows.Scan(
 			&i.ID,
-			&i.Title,
-			&i.Author,
-			&i.PublishedDate,
-			&i.ImageUrl,
-			&i.Description,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
+			&i.BookID,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.IsActive,
 		); err != nil {
 			return nil, err
 		}
@@ -288,48 +461,306 @@ func (q *Queries) ListBooks(ctx context.Context) ([]Books, error) {
 	return items, nil
 }
 
-const updateBook = `-- name: UpdateBook :exec
+const listSessionMessages = `-- name: ListSessionMessages :many
+SELECT id, session_id, role, content, chunk_index, created_at FROM chat_messages
+WHERE session_id = $1
+ORDER BY created_at ASC
+`
+
+func (q *Queries) ListSessionMessages(ctx context.Context, sessionID uuid.UUID) ([]ChatMessages, error) {
+	rows, err := q.db.Query(ctx, listSessionMessages, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMessages{}
+	for rows.Next() {
+		var i ChatMessages
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.Role,
+			&i.Content,
+			&i.ChunkIndex,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionMessagesByChunk = `-- name: ListSessionMessagesByChunk :many
+SELECT id, session_id, role, content, chunk_index, created_at FROM chat_messages
+WHERE session_id = $1 AND chunk_index = $2
+ORDER BY created_at ASC
+`
+
+type ListSessionMessagesByChunkParams struct {
+	SessionID  uuid.UUID
+	ChunkIndex pgtype.Int4
+}
+
+func (q *Queries) ListSessionMessagesByChunk(ctx context.Context, arg ListSessionMessagesByChunkParams) ([]ChatMessages, error) {
+	rows, err := q.db.Query(ctx, listSessionMessagesByChunk, arg.SessionID, arg.ChunkIndex)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMessages{}
+	for rows.Next() {
+		var i ChatMessages
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.Role,
+			&i.Content,
+			&i.ChunkIndex,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserBooks = `-- name: ListUserBooks :many
+SELECT id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at FROM books
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListUserBooksParams struct {
+	UserID uuid.UUID
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) ListUserBooks(ctx context.Context, arg ListUserBooksParams) ([]Books, error) {
+	rows, err := q.db.Query(ctx, listUserBooks, arg.UserID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Books{}
+	for rows.Next() {
+		var i Books
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Title,
+			&i.Author,
+			&i.SourceLanguage,
+			&i.TargetLanguage,
+			&i.Status,
+			&i.TotalChunks,
+			&i.TranslatedChunks,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsers = `-- name: ListUsers :many
+SELECT id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by FROM users
+WHERE is_active = TRUE
+ORDER BY created_at DESC
+LIMIT $1 OFFSET $2
+`
+
+type ListUsersParams struct {
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]Users, error) {
+	rows, err := q.db.Query(ctx, listUsers, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Users{}
+	for rows.Next() {
+		var i Users
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.PasswordHash,
+			&i.FullName,
+			&i.Roles,
+			&i.IsActive,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateBook = `-- name: UpdateBook :one
 UPDATE books
-SET title = $2, author = $3, published_date = $4, image_url = $5, description = $6, updated_at = $7
-WHERE id = $1 AND deleted_at IS NULL
+SET title = $2, author = $3, source_language = $4, target_language = $5, status = $6, total_chunks = $7, translated_chunks = $8, updated_at = $9
+WHERE id = $1
+RETURNING id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at
 `
 
 type UpdateBookParams struct {
-	ID            uuid.UUID
-	Title         string
-	Author        string
-	PublishedDate pgtype.Date
-	ImageUrl      pgtype.Text
-	Description   pgtype.Text
-	UpdatedAt     pgtype.Timestamp
+	ID               uuid.UUID
+	Title            string
+	Author           string
+	SourceLanguage   string
+	TargetLanguage   string
+	Status           string
+	TotalChunks      pgtype.Int4
+	TranslatedChunks pgtype.Int4
+	UpdatedAt        pgtype.Timestamp
 }
 
-func (q *Queries) UpdateBook(ctx context.Context, arg UpdateBookParams) error {
-	_, err := q.db.Exec(ctx, updateBook,
+func (q *Queries) UpdateBook(ctx context.Context, arg UpdateBookParams) (Books, error) {
+	row := q.db.QueryRow(ctx, updateBook,
 		arg.ID,
 		arg.Title,
 		arg.Author,
-		arg.PublishedDate,
-		arg.ImageUrl,
-		arg.Description,
+		arg.SourceLanguage,
+		arg.TargetLanguage,
+		arg.Status,
+		arg.TotalChunks,
+		arg.TranslatedChunks,
 		arg.UpdatedAt,
 	)
-	return err
+	var i Books
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.SourceLanguage,
+		&i.TargetLanguage,
+		&i.Status,
+		&i.TotalChunks,
+		&i.TranslatedChunks,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
-const updateUserVerificationStatus = `-- name: UpdateUserVerificationStatus :exec
-UPDATE users
-SET is_verified = $2, updated_at = $3
+const updateBookProgress = `-- name: UpdateBookProgress :exec
+UPDATE books
+SET translated_chunks = $2, updated_at = $3
 WHERE id = $1
 `
 
-type UpdateUserVerificationStatusParams struct {
-	ID         uuid.UUID
-	IsVerified bool
-	UpdatedAt  pgtype.Timestamp
+type UpdateBookProgressParams struct {
+	ID               uuid.UUID
+	TranslatedChunks pgtype.Int4
+	UpdatedAt        pgtype.Timestamp
 }
 
-func (q *Queries) UpdateUserVerificationStatus(ctx context.Context, arg UpdateUserVerificationStatusParams) error {
-	_, err := q.db.Exec(ctx, updateUserVerificationStatus, arg.ID, arg.IsVerified, arg.UpdatedAt)
+func (q *Queries) UpdateBookProgress(ctx context.Context, arg UpdateBookProgressParams) error {
+	_, err := q.db.Exec(ctx, updateBookProgress, arg.ID, arg.TranslatedChunks, arg.UpdatedAt)
+	return err
+}
+
+const updateBookStatus = `-- name: UpdateBookStatus :exec
+UPDATE books
+SET status = $2, updated_at = $3
+WHERE id = $1
+`
+
+type UpdateBookStatusParams struct {
+	ID        uuid.UUID
+	Status    string
+	UpdatedAt pgtype.Timestamp
+}
+
+func (q *Queries) UpdateBookStatus(ctx context.Context, arg UpdateBookStatusParams) error {
+	_, err := q.db.Exec(ctx, updateBookStatus, arg.ID, arg.Status, arg.UpdatedAt)
+	return err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users
+SET full_name = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE
+RETURNING id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by
+`
+
+type UpdateUserParams struct {
+	ID        uuid.UUID
+	FullName  string
+	UpdatedAt pgtype.Timestamp
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (Users, error) {
+	row := q.db.QueryRow(ctx, updateUser, arg.ID, arg.FullName, arg.UpdatedAt)
+	var i Users
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Roles,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE
+`
+
+type UpdateUserPasswordParams struct {
+	ID           uuid.UUID
+	PasswordHash string
+	UpdatedAt    pgtype.Timestamp
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, updateUserPassword, arg.ID, arg.PasswordHash, arg.UpdatedAt)
+	return err
+}
+
+const updateUserRoles = `-- name: UpdateUserRoles :exec
+UPDATE users
+SET roles = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE
+`
+
+type UpdateUserRolesParams struct {
+	ID        uuid.UUID
+	Roles     []string
+	UpdatedAt pgtype.Timestamp
+}
+
+func (q *Queries) UpdateUserRoles(ctx context.Context, arg UpdateUserRolesParams) error {
+	_, err := q.db.Exec(ctx, updateUserRoles, arg.ID, arg.Roles, arg.UpdatedAt)
 	return err
 }

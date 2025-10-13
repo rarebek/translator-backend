@@ -11,6 +11,7 @@ type Conf struct {
 	Server ConfServer
 	DB     ConfDB
 	Cache  ConfCache
+	JWT    ConfJWT
 }
 
 type ConfServer struct {
@@ -34,7 +35,12 @@ type ConfDB struct {
 type ConfCache struct {
 	Host     string `env:"CACHE_HOST,required"`
 	Port     int    `env:"CACHE_PORT,required"`
-	Password string `env:"CACHE_PASS,required"`
+	Password string `env:"CACHE_PASS,default="`
+}
+
+type ConfJWT struct {
+	Secret     string        `env:"JWT_SECRET,required"`
+	Expiration time.Duration `env:"JWT_EXPIRATION,default=24h"`
 }
 
 func New() *Conf {

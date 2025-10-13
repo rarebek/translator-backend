@@ -10,34 +10,55 @@ import (
 )
 
 type Books struct {
-	ID            uuid.UUID
-	Title         string
-	Author        string
-	PublishedDate pgtype.Date
-	ImageUrl      pgtype.Text
-	Description   pgtype.Text
-	CreatedAt     pgtype.Timestamp
-	UpdatedAt     pgtype.Timestamp
-	DeletedAt     pgtype.Timestamptz
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	Title            string
+	Author           string
+	SourceLanguage   string
+	TargetLanguage   string
+	Status           string
+	TotalChunks      pgtype.Int4
+	TranslatedChunks pgtype.Int4
+	CreatedAt        pgtype.Timestamp
+	UpdatedAt        pgtype.Timestamp
 }
 
-type UserOtps struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	OtpHash   string
-	ExpiresAt pgtype.Timestamptz
-	CreatedAt pgtype.Timestamptz
+type CasbinRule struct {
+	ID    int32
+	Ptype string
+	V0    pgtype.Text
+	V1    pgtype.Text
+	V2    pgtype.Text
+	V3    pgtype.Text
+	V4    pgtype.Text
+	V5    pgtype.Text
+}
+
+type ChatMessages struct {
+	ID         uuid.UUID
+	SessionID  uuid.UUID
+	Role       string
+	Content    string
+	ChunkIndex pgtype.Int4
+	CreatedAt  pgtype.Timestamp
+}
+
+type TranslationSessions struct {
+	ID          uuid.UUID
+	BookID      uuid.UUID
+	StartedAt   pgtype.Timestamp
+	CompletedAt pgtype.Timestamp
+	IsActive    bool
 }
 
 type Users struct {
 	ID           uuid.UUID
-	Email        string
+	Username     string
 	PasswordHash string
-	FirstName    string
-	SecondName   pgtype.Text
-	AvatarUrl    pgtype.Text
-	PhoneNumber  string
-	IsVerified   bool
+	FullName     string
+	Roles        []string
+	IsActive     bool
 	CreatedAt    pgtype.Timestamp
 	UpdatedAt    pgtype.Timestamp
+	CreatedBy    uuid.NullUUID
 }

@@ -1,65 +1,150 @@
--- name: ListBooks :many
-SELECT id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at
-FROM books
-WHERE deleted_at IS NULL
-ORDER BY created_at DESC;
-
--- name: CreateBook :one
-INSERT INTO books (id, title, author, published_date, image_url, description, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at;
-
--- name: GetBook :one
-SELECT id, title, author, published_date, image_url, description, created_at, updated_at, deleted_at
-FROM books
-WHERE id = $1 AND deleted_at IS NULL;
-
--- name: UpdateBook :exec
-UPDATE books
-SET title = $2, author = $3, published_date = $4, image_url = $5, description = $6, updated_at = $7
-WHERE id = $1 AND deleted_at IS NULL;
-
--- name: DeleteBook :exec
-UPDATE books
-SET deleted_at = $2, updated_at = $2
-WHERE id = $1 AND deleted_at IS NULL;
-
--- name: GetUpdateRowsAffected :one
-SELECT COUNT(*) as affected_rows
-FROM books
-WHERE id = $1 AND deleted_at IS NULL;
-
--- name: CheckBookExistsForDelete :one
-SELECT COUNT(*) as affected_rows
-FROM books
-WHERE id = $1 AND deleted_at IS NULL;
-
--- name: DeleteAllBooks :exec
-UPDATE books
-SET deleted_at = $1, updated_at = $1
-WHERE deleted_at IS NULL;
+-- User queries
 
 -- name: CreateUser :one
-INSERT INTO users (id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at;
-
--- name: GetUserByEmail :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
-WHERE email = $1;
-
--- name: GetUserByPhoneNumber :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
-WHERE phone_number = $1;
+INSERT INTO users (id, username, password_hash, full_name, roles, is_active, created_at, updated_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING *;
 
 -- name: GetUserByID :one
-SELECT id, email, password_hash, first_name, second_name, avatar_url, phone_number, is_verified, created_at, updated_at
-FROM users
+SELECT * FROM users
+WHERE id = $1 AND is_active = TRUE;
+
+-- name: GetUserByUsername :one
+SELECT * FROM users
+WHERE username = $1 AND is_active = TRUE;
+
+-- name: ListUsers :many
+SELECT * FROM users
+WHERE is_active = TRUE
+ORDER BY created_at DESC
+LIMIT $1 OFFSET $2;
+
+-- name: UpdateUser :one
+UPDATE users
+SET full_name = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE
+RETURNING *;
+
+-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE;
+
+-- name: UpdateUserRoles :exec
+UPDATE users
+SET roles = $2, updated_at = $3
+WHERE id = $1 AND is_active = TRUE;
+
+-- name: DeactivateUser :exec
+UPDATE users
+SET is_active = FALSE, updated_at = $2
 WHERE id = $1;
 
--- name: UpdateUserVerificationStatus :exec
+-- name: ActivateUser :exec
 UPDATE users
-SET is_verified = $2, updated_at = $3
+SET is_active = TRUE, updated_at = $2
 WHERE id = $1;
+
+-- name: CountUsers :one
+SELECT COUNT(*) FROM users WHERE is_active = TRUE;
+
+-- name: CheckUsernameExists :one
+SELECT EXISTS(SELECT 1 FROM users WHERE username = $1);
+
+-- Book queries
+
+-- name: CreateBook :one
+INSERT INTO books (id, user_id, title, author, source_language, target_language, status, total_chunks, translated_chunks, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING *;
+
+-- name: GetBookByID :one
+SELECT * FROM books
+WHERE id = $1;
+
+-- name: ListUserBooks :many
+SELECT * FROM books
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CountUserBooks :one
+SELECT COUNT(*) FROM books WHERE user_id = $1;
+
+-- name: UpdateBook :one
+UPDATE books
+SET title = $2, author = $3, source_language = $4, target_language = $5, status = $6, total_chunks = $7, translated_chunks = $8, updated_at = $9
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateBookProgress :exec
+UPDATE books
+SET translated_chunks = $2, updated_at = $3
+WHERE id = $1;
+
+-- name: UpdateBookStatus :exec
+UPDATE books
+SET status = $2, updated_at = $3
+WHERE id = $1;
+
+-- name: DeleteBook :exec
+DELETE FROM books WHERE id = $1;
+
+-- Translation Session queries
+
+-- name: CreateTranslationSession :one
+INSERT INTO translation_sessions (id, book_id, started_at, is_active)
+VALUES ($1, $2, $3, $4)
+RETURNING *;
+
+-- name: GetSessionByID :one
+SELECT * FROM translation_sessions
+WHERE id = $1;
+
+-- name: ListBookSessions :many
+SELECT * FROM translation_sessions
+WHERE book_id = $1
+ORDER BY started_at DESC;
+
+-- name: GetActiveSession :one
+SELECT * FROM translation_sessions
+WHERE book_id = $1 AND is_active = TRUE
+ORDER BY started_at DESC
+LIMIT 1;
+
+-- name: CompleteSession :exec
+UPDATE translation_sessions
+SET completed_at = $2, is_active = FALSE
+WHERE id = $1;
+
+-- name: DeactivateSession :exec
+UPDATE translation_sessions
+SET is_active = FALSE
+WHERE id = $1;
+
+-- Chat Message queries
+
+-- name: CreateChatMessage :one
+INSERT INTO chat_messages (id, session_id, role, content, chunk_index, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING *;
+
+-- name: GetChatMessage :one
+SELECT * FROM chat_messages
+WHERE id = $1;
+
+-- name: ListSessionMessages :many
+SELECT * FROM chat_messages
+WHERE session_id = $1
+ORDER BY created_at ASC;
+
+-- name: ListSessionMessagesByChunk :many
+SELECT * FROM chat_messages
+WHERE session_id = $1 AND chunk_index = $2
+ORDER BY created_at ASC;
+
+-- name: CountSessionMessages :one
+SELECT COUNT(*) FROM chat_messages WHERE session_id = $1;
+
+-- name: DeleteSessionMessages :exec
+DELETE FROM chat_messages WHERE session_id = $1;

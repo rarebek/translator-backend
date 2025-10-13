@@ -4,144 +4,96 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"myapp/internal/db"
 )
 
-type DTO struct {
-	ID            string `json:"id"`
-	Title         string `json:"title"`
-	Author        string `json:"author"`
-	PublishedDate string `json:"published_date"`
-	ImageURL      string `json:"image_url"`
-	Description   string `json:"description"`
+// CreateBookRequest represents the request to create a new book translation project
+type CreateBookRequest struct {
+	Title           string `json:"title" validate:"required,min=1,max=500"`
+	Author          string `json:"author" validate:"required,min=1,max=255"`
+	SourceLanguage  string `json:"source_language" validate:"required,min=2,max=50"`
+	TargetLanguage  string `json:"target_language" validate:"required,min=2,max=50"`
+	TotalChunks     int32  `json:"total_chunks" validate:"min=0"`
 }
 
-type Form struct {
-	Title         string `json:"title" validate:"required,max=255"`
-	Author        string `json:"author" validate:"required,alpha_space,max=255"`
-	PublishedDate string `json:"published_date" validate:"required,datetime=2006-01-02"`
-	ImageURL      string `json:"image_url" validate:"url"`
-	Description   string `json:"description"`
+// UpdateBookRequest represents the request to update book information
+type UpdateBookRequest struct {
+	Title           string `json:"title" validate:"required,min=1,max=500"`
+	Author          string `json:"author" validate:"required,min=1,max=255"`
+	SourceLanguage  string `json:"source_language" validate:"required,min=2,max=50"`
+	TargetLanguage  string `json:"target_language" validate:"required,min=2,max=50"`
+	TotalChunks     int32  `json:"total_chunks" validate:"min=0"`
+	TranslatedChunks int32 `json:"translated_chunks" validate:"min=0"`
+	Status          string `json:"status" validate:"required,oneof=in_progress completed paused"`
 }
 
-type Book struct {
-	ID            uuid.UUID
-	Title         string
-	Author        string
-	PublishedDate time.Time
-	ImageURL      string
-	Description   string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
+// UpdateBookProgressRequest represents updating translation progress
+type UpdateBookProgressRequest struct {
+	TranslatedChunks int32 `json:"translated_chunks" validate:"required,min=0"`
 }
 
-type Books []*Book
-
-func (b *Book) ToDto() *DTO {
-	return &DTO{
-		ID:            b.ID.String(),
-		Title:         b.Title,
-		Author:        b.Author,
-		PublishedDate: b.PublishedDate.Format("2006-01-02"),
-		ImageURL:      b.ImageURL,
-		Description:   b.Description,
-	}
+// BookDTO represents a book translation project for API responses
+type BookDTO struct {
+	ID               uuid.UUID `json:"id"`
+	UserID           uuid.UUID `json:"user_id"`
+	Title            string    `json:"title"`
+	Author           string    `json:"author"`
+	SourceLanguage   string    `json:"source_language"`
+	TargetLanguage   string    `json:"target_language"`
+	Status           string    `json:"status"`
+	TotalChunks      int32     `json:"total_chunks"`
+	TranslatedChunks int32     `json:"translated_chunks"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-func (bs Books) ToDto() []*DTO {
-	dtos := make([]*DTO, len(bs))
-	for i, v := range bs {
-		dtos[i] = v.ToDto()
-	}
-
-	return dtos
+// BookListResponse represents a paginated list of books
+type BookListResponse struct {
+	Books []BookDTO `json:"books"`
+	Total int64     `json:"total"`
+	Page  int32     `json:"page"`
+	Limit int32     `json:"limit"`
 }
 
-func (f *Form) ToModel() *Book {
-	pubDate, _ := time.Parse("2006-01-02", f.PublishedDate)
-
-	return &Book{
-		Title:         f.Title,
-		Author:        f.Author,
-		PublishedDate: pubDate,
-		ImageURL:      f.ImageURL,
-		Description:   f.Description,
-	}
+// CreateSessionRequest represents creating a new translation session
+type CreateSessionRequest struct {
+	BookID uuid.UUID `json:"book_id" validate:"required"`
 }
 
-func FromSqlcBook(sqlcBook db.Books) *Book {
-	var deletedAt *time.Time
-	if sqlcBook.DeletedAt.Valid {
-		deletedAt = &sqlcBook.DeletedAt.Time
-	}
-
-	var imageURL string
-	if sqlcBook.ImageUrl.Valid {
-		imageURL = sqlcBook.ImageUrl.String
-	}
-
-	var description string
-	if sqlcBook.Description.Valid {
-		description = sqlcBook.Description.String
-	}
-
-	return &Book{
-		ID:            sqlcBook.ID,
-		Title:         sqlcBook.Title,
-		Author:        sqlcBook.Author,
-		PublishedDate: sqlcBook.PublishedDate.Time,
-		ImageURL:      imageURL,
-		Description:   description,
-		CreatedAt:     sqlcBook.CreatedAt.Time,
-		UpdatedAt:     sqlcBook.UpdatedAt.Time,
-		DeletedAt:     deletedAt,
-	}
+// SessionDTO represents a translation session
+type SessionDTO struct {
+	ID          uuid.UUID  `json:"id"`
+	BookID      uuid.UUID  `json:"book_id"`
+	StartedAt   time.Time  `json:"started_at"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+	IsActive    bool       `json:"is_active"`
 }
 
-func (b *Book) ToSqlcCreateParams() db.CreateBookParams {
-	var imageURL pgtype.Text
-	if b.ImageURL != "" {
-		imageURL = pgtype.Text{String: b.ImageURL, Valid: true}
-	}
-
-	var description pgtype.Text
-	if b.Description != "" {
-		description = pgtype.Text{String: b.Description, Valid: true}
-	}
-
-	return db.CreateBookParams{
-		ID:            b.ID,
-		Title:         b.Title,
-		Author:        b.Author,
-		PublishedDate: pgtype.Date{Time: b.PublishedDate, Valid: true},
-		ImageUrl:      imageURL,
-		Description:   description,
-		CreatedAt:     pgtype.Timestamp{Time: b.CreatedAt, Valid: true},
-		UpdatedAt:     pgtype.Timestamp{Time: b.UpdatedAt, Valid: true},
-	}
+// SessionListResponse represents a list of sessions
+type SessionListResponse struct {
+	Sessions []SessionDTO `json:"sessions"`
+	Total    int          `json:"total"`
 }
 
-func (b *Book) ToSqlcUpdateParams() db.UpdateBookParams {
-	var imageURL pgtype.Text
-	if b.ImageURL != "" {
-		imageURL = pgtype.Text{String: b.ImageURL, Valid: true}
-	}
+// CreateMessageRequest represents saving a chat message
+type CreateMessageRequest struct {
+	SessionID  uuid.UUID `json:"session_id" validate:"required"`
+	Role       string    `json:"role" validate:"required,oneof=user assistant"`
+	Content    string    `json:"content" validate:"required"`
+	ChunkIndex *int32    `json:"chunk_index,omitempty"`
+}
 
-	var description pgtype.Text
-	if b.Description != "" {
-		description = pgtype.Text{String: b.Description, Valid: true}
-	}
+// MessageDTO represents a chat message
+type MessageDTO struct {
+	ID         uuid.UUID `json:"id"`
+	SessionID  uuid.UUID `json:"session_id"`
+	Role       string    `json:"role"`
+	Content    string    `json:"content"`
+	ChunkIndex *int32    `json:"chunk_index,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
 
-	return db.UpdateBookParams{
-		ID:            b.ID,
-		Title:         b.Title,
-		Author:        b.Author,
-		PublishedDate: pgtype.Date{Time: b.PublishedDate, Valid: true},
-		ImageUrl:      imageURL,
-		Description:   description,
-		UpdatedAt:     pgtype.Timestamp{Time: b.UpdatedAt, Valid: true},
-	}
+// MessageListResponse represents chat history
+type MessageListResponse struct {
+	Messages []MessageDTO `json:"messages"`
+	Total    int64        `json:"total"`
 }
