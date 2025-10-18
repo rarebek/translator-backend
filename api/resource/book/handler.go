@@ -666,3 +666,125 @@ func (a *API) ListSessionMessages(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(response)
 }
+
+// DeleteMessage godoc
+//
+//	@summary		Delete chat message
+//	@description	Delete a chat message by ID
+//	@tags			messages
+//	@param			id	path	string	true	"Message ID"
+//	@success		200
+//	@failure		400	{object}	err.Error
+//	@failure		403	{object}	err.Error
+//	@failure		404	{object}	err.Error
+//	@security		ApiKeyAuth
+//	@router			/messages/{id} [delete]
+func (a *API) DeleteMessage(w http.ResponseWriter, r *http.Request) {
+	messageID, parseErr := uuid.Parse(chi.URLParam(r, "id"))
+	if parseErr != nil {
+		err.BadRequest(w, err.RespInvalidURLParamID)
+		return
+	}
+
+	// Check if message exists
+	message, getErr := a.repo.GetMessage(r.Context(), messageID)
+	if getErr != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"message not found"}`))
+		return
+	}
+
+	// Check if session exists
+	session, getSessionErr := a.repo.GetSessionByID(r.Context(), message.SessionID)
+	if getSessionErr != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"session not found"}`))
+		return
+	}
+
+	// Check if user owns the book
+	book, getBookErr := a.repo.GetBookByID(r.Context(), session.BookID)
+	if getBookErr != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"book not found"}`))
+		return
+	}
+
+	userIDStr := middleware.GetUserIDFromContext(r.Context())
+	userID, _ := uuid.Parse(userIDStr)
+	if book.UserID != userID {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"error":"access denied"}`))
+		return
+	}
+
+	// Delete the message
+	if deleteErr := a.repo.DeleteMessage(r.Context(), messageID); deleteErr != nil {
+		err.ServerError(w, err.RespDBDataAccessFailure)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"message":"message deleted successfully"}`))
+}
+
+// DeleteChunk godoc
+//
+//	@summary		Delete chunk messages
+//	@description	Delete all messages (user + assistant) for a specific chunk index in a session
+//	@tags			messages
+//	@param			id			path	string	true	"Session ID"
+//	@param			chunkIndex	path	int		true	"Chunk Index"
+//	@success		200
+//	@failure		400	{object}	err.Error
+//	@failure		403	{object}	err.Error
+//	@failure		404	{object}	err.Error
+//	@security		ApiKeyAuth
+//	@router			/sessions/{id}/chunks/{chunkIndex} [delete]
+func (a *API) DeleteChunk(w http.ResponseWriter, r *http.Request) {
+	sessionID, parseErr := uuid.Parse(chi.URLParam(r, "id"))
+	if parseErr != nil {
+		err.BadRequest(w, err.RespInvalidURLParamID)
+		return
+	}
+
+	chunkIndexStr := chi.URLParam(r, "chunkIndex")
+	chunkIndex, parseChunkErr := strconv.ParseInt(chunkIndexStr, 10, 32)
+	if parseChunkErr != nil {
+		err.BadRequest(w, []byte(`{"error":"invalid chunk index"}`))
+		return
+	}
+
+	// Check if session exists
+	session, getSessionErr := a.repo.GetSessionByID(r.Context(), sessionID)
+	if getSessionErr != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"session not found"}`))
+		return
+	}
+
+	// Check if user owns the book
+	book, getBookErr := a.repo.GetBookByID(r.Context(), session.BookID)
+	if getBookErr != nil {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"book not found"}`))
+		return
+	}
+
+	userIDStr := middleware.GetUserIDFromContext(r.Context())
+	userID, _ := uuid.Parse(userIDStr)
+	if book.UserID != userID {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"error":"access denied"}`))
+		return
+	}
+
+	// Delete all messages for this chunk
+	if deleteErr := a.repo.DeleteChunkMessages(r.Context(), sessionID, int32(chunkIndex)); deleteErr != nil {
+		err.ServerError(w, err.RespDBDataAccessFailure)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"message":"chunk deleted successfully"}`))
+}

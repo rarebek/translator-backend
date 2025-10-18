@@ -179,6 +179,43 @@ func (q *Queries) CreateChatMessage(ctx context.Context, arg CreateChatMessagePa
 	return i, err
 }
 
+const createRefreshToken = `-- name: CreateRefreshToken :one
+
+INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, token_hash, expires_at, created_at, revoked_at, replaced_by
+`
+
+type CreateRefreshTokenParams struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	TokenHash string
+	ExpiresAt pgtype.Timestamp
+	CreatedAt pgtype.Timestamp
+}
+
+// Refresh Token queries
+func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshTokens, error) {
+	row := q.db.QueryRow(ctx, createRefreshToken,
+		arg.ID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	var i RefreshTokens
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.ReplacedBy,
+	)
+	return i, err
+}
+
 const createTranslationSession = `-- name: CreateTranslationSession :one
 
 INSERT INTO translation_sessions (id, book_id, started_at, is_active)
@@ -295,6 +332,39 @@ func (q *Queries) DeleteBook(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteChatMessage = `-- name: DeleteChatMessage :exec
+DELETE FROM chat_messages WHERE id = $1
+`
+
+func (q *Queries) DeleteChatMessage(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteChatMessage, id)
+	return err
+}
+
+const deleteChunkMessages = `-- name: DeleteChunkMessages :exec
+DELETE FROM chat_messages WHERE session_id = $1 AND chunk_index = $2
+`
+
+type DeleteChunkMessagesParams struct {
+	SessionID  uuid.UUID
+	ChunkIndex pgtype.Int4
+}
+
+func (q *Queries) DeleteChunkMessages(ctx context.Context, arg DeleteChunkMessagesParams) error {
+	_, err := q.db.Exec(ctx, deleteChunkMessages, arg.SessionID, arg.ChunkIndex)
+	return err
+}
+
+const deleteExpiredRefreshTokens = `-- name: DeleteExpiredRefreshTokens :exec
+DELETE FROM refresh_tokens
+WHERE expires_at < NOW() OR revoked_at IS NOT NULL
+`
+
+func (q *Queries) DeleteExpiredRefreshTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredRefreshTokens)
+	return err
+}
+
 const deleteSessionMessages = `-- name: DeleteSessionMessages :exec
 DELETE FROM chat_messages WHERE session_id = $1
 `
@@ -367,6 +437,46 @@ func (q *Queries) GetChatMessage(ctx context.Context, id uuid.UUID) (ChatMessage
 	return i, err
 }
 
+const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
+SELECT id, user_id, token_hash, expires_at, created_at, revoked_at, replaced_by FROM refresh_tokens
+WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
+`
+
+func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshTokens, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenByHash, tokenHash)
+	var i RefreshTokens
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.ReplacedBy,
+	)
+	return i, err
+}
+
+const getRefreshTokenByID = `-- name: GetRefreshTokenByID :one
+SELECT id, user_id, token_hash, expires_at, created_at, revoked_at, replaced_by FROM refresh_tokens
+WHERE id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+`
+
+func (q *Queries) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshTokens, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenByID, id)
+	var i RefreshTokens
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.ReplacedBy,
+	)
+	return i, err
+}
+
 const getSessionByID = `-- name: GetSessionByID :one
 SELECT id, book_id, started_at, completed_at, is_active FROM translation_sessions
 WHERE id = $1
@@ -383,6 +493,18 @@ func (q *Queries) GetSessionByID(ctx context.Context, id uuid.UUID) (Translation
 		&i.IsActive,
 	)
 	return i, err
+}
+
+const getUserActiveTokensCount = `-- name: GetUserActiveTokensCount :one
+SELECT COUNT(*) FROM refresh_tokens
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+`
+
+func (q *Queries) GetUserActiveTokensCount(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, getUserActiveTokensCount, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
@@ -617,6 +739,39 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]Users, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeAllUserTokens = `-- name: RevokeAllUserTokens :exec
+UPDATE refresh_tokens
+SET revoked_at = $2
+WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+type RevokeAllUserTokensParams struct {
+	UserID    pgtype.UUID
+	RevokedAt pgtype.Timestamp
+}
+
+func (q *Queries) RevokeAllUserTokens(ctx context.Context, arg RevokeAllUserTokensParams) error {
+	_, err := q.db.Exec(ctx, revokeAllUserTokens, arg.UserID, arg.RevokedAt)
+	return err
+}
+
+const revokeRefreshToken = `-- name: RevokeRefreshToken :exec
+UPDATE refresh_tokens
+SET revoked_at = $2, replaced_by = $3
+WHERE id = $1
+`
+
+type RevokeRefreshTokenParams struct {
+	ID         pgtype.UUID
+	RevokedAt  pgtype.Timestamp
+	ReplacedBy pgtype.UUID
+}
+
+func (q *Queries) RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, revokeRefreshToken, arg.ID, arg.RevokedAt, arg.ReplacedBy)
+	return err
 }
 
 const updateBook = `-- name: UpdateBook :one

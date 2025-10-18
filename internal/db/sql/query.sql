@@ -148,3 +148,42 @@ SELECT COUNT(*) FROM chat_messages WHERE session_id = $1;
 
 -- name: DeleteSessionMessages :exec
 DELETE FROM chat_messages WHERE session_id = $1;
+
+-- name: DeleteChatMessage :exec
+DELETE FROM chat_messages WHERE id = $1;
+
+-- name: DeleteChunkMessages :exec
+DELETE FROM chat_messages WHERE session_id = $1 AND chunk_index = $2;
+
+-- Refresh Token queries
+
+-- name: CreateRefreshToken :one
+INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: GetRefreshTokenByID :one
+SELECT * FROM refresh_tokens
+WHERE id = $1 AND revoked_at IS NULL AND expires_at > NOW();
+
+-- name: GetRefreshTokenByHash :one
+SELECT * FROM refresh_tokens
+WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW();
+
+-- name: RevokeRefreshToken :exec
+UPDATE refresh_tokens
+SET revoked_at = $2, replaced_by = $3
+WHERE id = $1;
+
+-- name: RevokeAllUserTokens :exec
+UPDATE refresh_tokens
+SET revoked_at = $2
+WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: DeleteExpiredRefreshTokens :exec
+DELETE FROM refresh_tokens
+WHERE expires_at < NOW() OR revoked_at IS NOT NULL;
+
+-- name: GetUserActiveTokensCount :one
+SELECT COUNT(*) FROM refresh_tokens
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW();

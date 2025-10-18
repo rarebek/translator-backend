@@ -28,7 +28,7 @@ type UpdateBookRequest struct {
 
 // UpdateBookProgressRequest represents updating translation progress
 type UpdateBookProgressRequest struct {
-	TranslatedChunks int32 `json:"translated_chunks" validate:"required,min=0"`
+	TranslatedChunks int32 `json:"translated_chunks" validate:"gte=0"`
 }
 
 // BookDTO represents a book translation project for API responses

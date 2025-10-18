@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
+	authResource "myapp/api/resource/auth"
 	"myapp/api/resource/common/err"
 	"myapp/api/router/middleware"
 	"myapp/config"
@@ -20,11 +21,12 @@ import (
 )
 
 type API struct {
-	logger   *zerolog.Logger
-	validate *validator.Validate
-	repo     *Repository
-	enforcer *casbin.Enforcer
-	jwtCfg   *config.ConfJWT
+	logger     *zerolog.Logger
+	validate   *validator.Validate
+	repo       *Repository
+	authRepo   *authResource.Repository
+	enforcer   *casbin.Enforcer
+	jwtCfg     *config.ConfJWT
 }
 
 func New(l *zerolog.Logger, v *validator.Validate, pool *pgxpool.Pool, e *casbin.Enforcer, jwtCfg *config.ConfJWT) *API {
@@ -32,6 +34,7 @@ func New(l *zerolog.Logger, v *validator.Validate, pool *pgxpool.Pool, e *casbin
 		logger:   l,
 		validate: v,
 		repo:     NewRepository(pool),
+		authRepo: authResource.NewRepository(pool),
 		enforcer: e,
 		jwtCfg:   jwtCfg,
 	}
@@ -89,16 +92,42 @@ func (a *API) Login(w http.ResponseWriter, r *http.Request) {
 		roles = []string{}
 	}
 
-	// Generate JWT token
-	token, tokenErr := auth.GenerateToken(user.ID, user.Username, roles, a.jwtCfg.Secret, a.jwtCfg.Expiration)
+	// Generate JWT access token
+	accessToken, tokenErr := auth.GenerateToken(user.ID, user.Username, roles, a.jwtCfg.Secret, a.jwtCfg.Expiration)
 	if tokenErr != nil {
 		err.ServerError(w, []byte(`{"error":"failed to generate token"}`))
 		return
 	}
 
+	// Generate refresh token
+	refreshToken, refreshErr := auth.GenerateRefreshToken()
+	if refreshErr != nil {
+		a.logger.Error().Err(refreshErr).Msg("failed to generate refresh token")
+		err.ServerError(w, []byte(`{"error":"failed to generate refresh token"}`))
+		return
+	}
+
+	// Hash refresh token for storage
+	tokenHash, hashErr := auth.HashRefreshToken(refreshToken)
+	if hashErr != nil {
+		a.logger.Error().Err(hashErr).Msg("failed to hash refresh token")
+		err.ServerError(w, []byte(`{"error":"failed to create refresh token"}`))
+		return
+	}
+
+	// Store refresh token in database (expires in 30 days)
+	refreshExpiresAt := time.Now().Add(30 * 24 * time.Hour)
+	_, storeErr := a.authRepo.CreateRefreshToken(r.Context(), user.ID, tokenHash, refreshExpiresAt)
+	if storeErr != nil {
+		a.logger.Error().Err(storeErr).Msg("failed to store refresh token")
+		err.ServerError(w, []byte(`{"error":"failed to create refresh token"}`))
+		return
+	}
+
 	response := LoginResponse{
-		Token:     token,
-		ExpiresAt: time.Now().Add(a.jwtCfg.Expiration),
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		ExpiresAt:    time.Now().Add(a.jwtCfg.Expiration),
 		User: UserDTO{
 			ID:        user.ID,
 			Username:  user.Username,

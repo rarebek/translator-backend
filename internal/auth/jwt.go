@@ -1,12 +1,15 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Claims represents the JWT claims
@@ -59,4 +62,35 @@ func ValidateToken(tokenString, secret string) (*Claims, error) {
 	}
 
 	return claims, nil
+}
+
+// GenerateRefreshToken generates a cryptographically secure random refresh token
+func GenerateRefreshToken() (string, error) {
+	// Generate 32 bytes of random data
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", fmt.Errorf("failed to generate random token: %w", err)
+	}
+
+	// Encode to base64 for storage and transmission
+	token := base64.URLEncoding.EncodeToString(bytes)
+	return token, nil
+}
+
+// HashRefreshToken hashes a refresh token using bcrypt
+func HashRefreshToken(token string) (string, error) {
+	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(token), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("failed to hash refresh token: %w", err)
+	}
+	return string(hashedBytes), nil
+}
+
+// ValidateRefreshTokenHash validates a refresh token against its bcrypt hash
+func ValidateRefreshTokenHash(token, hash string) error {
+	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(token))
+	if err != nil {
+		return errors.New("invalid refresh token")
+	}
+	return nil
 }

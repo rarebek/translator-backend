@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -21,6 +22,8 @@ type Querier interface {
 	CreateBook(ctx context.Context, arg CreateBookParams) (Books, error)
 	// Chat Message queries
 	CreateChatMessage(ctx context.Context, arg CreateChatMessageParams) (ChatMessages, error)
+	// Refresh Token queries
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshTokens, error)
 	// Translation Session queries
 	CreateTranslationSession(ctx context.Context, arg CreateTranslationSessionParams) (TranslationSessions, error)
 	// User queries
@@ -28,11 +31,17 @@ type Querier interface {
 	DeactivateSession(ctx context.Context, id uuid.UUID) error
 	DeactivateUser(ctx context.Context, arg DeactivateUserParams) error
 	DeleteBook(ctx context.Context, id uuid.UUID) error
+	DeleteChatMessage(ctx context.Context, id uuid.UUID) error
+	DeleteChunkMessages(ctx context.Context, arg DeleteChunkMessagesParams) error
+	DeleteExpiredRefreshTokens(ctx context.Context) error
 	DeleteSessionMessages(ctx context.Context, sessionID uuid.UUID) error
 	GetActiveSession(ctx context.Context, bookID uuid.UUID) (TranslationSessions, error)
 	GetBookByID(ctx context.Context, id uuid.UUID) (Books, error)
 	GetChatMessage(ctx context.Context, id uuid.UUID) (ChatMessages, error)
+	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshTokens, error)
+	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshTokens, error)
 	GetSessionByID(ctx context.Context, id uuid.UUID) (TranslationSessions, error)
+	GetUserActiveTokensCount(ctx context.Context, userID pgtype.UUID) (int64, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (Users, error)
 	GetUserByUsername(ctx context.Context, username string) (Users, error)
 	ListBookSessions(ctx context.Context, bookID uuid.UUID) ([]TranslationSessions, error)
@@ -40,6 +49,8 @@ type Querier interface {
 	ListSessionMessagesByChunk(ctx context.Context, arg ListSessionMessagesByChunkParams) ([]ChatMessages, error)
 	ListUserBooks(ctx context.Context, arg ListUserBooksParams) ([]Books, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]Users, error)
+	RevokeAllUserTokens(ctx context.Context, arg RevokeAllUserTokensParams) error
+	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) error
 	UpdateBook(ctx context.Context, arg UpdateBookParams) (Books, error)
 	UpdateBookProgress(ctx context.Context, arg UpdateBookProgressParams) error
 	UpdateBookStatus(ctx context.Context, arg UpdateBookStatusParams) error

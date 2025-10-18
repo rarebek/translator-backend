@@ -1,5 +1,33 @@
 basePath: /v1
 definitions:
+  auth.LogoutRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+  auth.LogoutResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  auth.RefreshRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+  auth.RefreshResponse:
+    properties:
+      access_token:
+        type: string
+      expires_at:
+        type: string
+      refresh_token:
+        type: string
+    type: object
   book.BookDTO:
     properties:
       author:
@@ -141,8 +169,6 @@ definitions:
       translated_chunks:
         minimum: 0
         type: integer
-    required:
-    - translated_chunks
     type: object
   book.UpdateBookRequest:
     properties:
@@ -236,9 +262,11 @@ definitions:
     type: object
   user.LoginResponse:
     properties:
+      access_token:
+        type: string
       expires_at:
         type: string
-      token:
+      refresh_token:
         type: string
       user:
         $ref: '#/definitions/user.UserDTO'
@@ -335,6 +363,67 @@ paths:
           schema:
             $ref: '#/definitions/err.Error'
       summary: User login
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Revoke refresh token to logout user
+      parameters:
+      - description: Refresh token to revoke
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LogoutRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.LogoutResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/err.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/err.Error'
+      summary: Logout user
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Exchange a valid refresh token for a new access token and refresh
+        token
+      parameters:
+      - description: Refresh token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.RefreshResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/err.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/err.Error'
+      summary: Refresh access token
       tags:
       - auth
   /books:
@@ -579,6 +668,35 @@ paths:
       summary: Save chat message
       tags:
       - messages
+  /messages/{id}:
+    delete:
+      description: Delete a chat message by ID
+      parameters:
+      - description: Message ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/err.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/err.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/err.Error'
+      security:
+      - ApiKeyAuth: []
+      summary: Delete chat message
+      tags:
+      - messages
   /sessions:
     post:
       consumes:
@@ -611,6 +729,41 @@ paths:
       summary: Create translation session
       tags:
       - sessions
+  /sessions/{id}/chunks/{chunkIndex}:
+    delete:
+      description: Delete all messages (user + assistant) for a specific chunk index
+        in a session
+      parameters:
+      - description: Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Chunk Index
+        in: path
+        name: chunkIndex
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/err.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/err.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/err.Error'
+      security:
+      - ApiKeyAuth: []
+      summary: Delete chunk messages
+      tags:
+      - messages
   /sessions/{id}/messages:
     get:
       description: Get all chat messages for a translation session

@@ -43,6 +43,16 @@ type ChatMessages struct {
 	CreatedAt  pgtype.Timestamp
 }
 
+type RefreshTokens struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	TokenHash  string
+	ExpiresAt  pgtype.Timestamp
+	CreatedAt  pgtype.Timestamp
+	RevokedAt  pgtype.Timestamp
+	ReplacedBy pgtype.UUID
+}
+
 type TranslationSessions struct {
 	ID          uuid.UUID
 	BookID      uuid.UUID

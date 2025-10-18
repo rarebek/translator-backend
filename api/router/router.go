@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 	httpSwagger "github.com/swaggo/http-swagger/v2"
 
+	"myapp/api/resource/auth"
 	"myapp/api/resource/book"
 	"myapp/api/resource/health"
 	"myapp/api/resource/user"
@@ -54,10 +55,13 @@ func New(l *zerolog.Logger, v *validator.Validate, pool *pgxpool.Pool, cacheClie
 
 		// Initialize APIs
 		userAPI := user.New(l, v, pool, enforcer, &cfg.JWT)
+		authAPI := auth.New(l, v, pool, &cfg.JWT)
 		bookAPI := book.New(l, v, pool)
 
 		// Public routes (no authentication required)
 		r.Post("/auth/login", userAPI.Login)
+		r.Post("/auth/refresh", authAPI.Refresh)
+		r.Post("/auth/logout", authAPI.Logout)
 
 		// Protected routes (authentication required)
 		r.Group(func(r chi.Router) {
@@ -75,9 +79,11 @@ func New(l *zerolog.Logger, v *validator.Validate, pool *pgxpool.Pool, cacheClie
 			// Translation session endpoints
 			r.Post("/sessions", bookAPI.CreateSession)
 			r.Get("/sessions/{id}/messages", bookAPI.ListSessionMessages)
+			r.Delete("/sessions/{id}/chunks/{chunkIndex}", bookAPI.DeleteChunk)
 
 			// Chat message endpoints
 			r.Post("/messages", bookAPI.CreateMessage)
+			r.Delete("/messages/{id}", bookAPI.DeleteMessage)
 
 			// Admin-only routes (requires admin role and authorization)
 			r.Group(func(r chi.Router) {

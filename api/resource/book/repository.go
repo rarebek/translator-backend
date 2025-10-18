@@ -245,3 +245,26 @@ func (r *Repository) CountSessionMessages(ctx context.Context, sessionID uuid.UU
 	}
 	return count, nil
 }
+
+// DeleteMessage deletes a chat message by ID
+func (r *Repository) DeleteMessage(ctx context.Context, messageID uuid.UUID) error {
+	queries := db.New(r.db)
+	err := queries.DeleteChatMessage(ctx, messageID)
+	if err != nil {
+		return fmt.Errorf("failed to delete message: %w", err)
+	}
+	return nil
+}
+
+// DeleteChunkMessages deletes all messages for a specific chunk index in a session
+func (r *Repository) DeleteChunkMessages(ctx context.Context, sessionID uuid.UUID, chunkIndex int32) error {
+	queries := db.New(r.db)
+	err := queries.DeleteChunkMessages(ctx, db.DeleteChunkMessagesParams{
+		SessionID:  sessionID,
+		ChunkIndex: pgtype.Int4{Int32: chunkIndex, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete chunk messages: %w", err)
+	}
+	return nil
+}
